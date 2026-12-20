@@ -60,7 +60,11 @@ class MainActivity : Activity() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 App(it.loadLabel(packageManager).toString(), info.packageName, intent, it.loadIcon(packageManager))
             }
-            .sortedBy { it.name.lowercase() }
+            .sortedBy { it.name.lowercase() } +
+            App(
+                "TV Settings", "settings", Intent(android.provider.Settings.ACTION_SETTINGS),
+                getDrawable(android.R.drawable.ic_menu_preferences)!!
+            )
 
     private val adapter = object : BaseAdapter() {
         override fun getCount() = apps.size
