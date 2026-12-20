@@ -24,7 +24,13 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: newtv-debug-keystore
-      - run: gradle :app:assembleRelease
+      - name: Build
+        shell: bash
+        run: |
+          gradle :app:assembleRelease 2>&1 | tee build.log || {
+            grep -E -A4 "error:|^e: |Error:|What went wrong" build.log | head -40 | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
+            exit 1
+          }
       - run: cp app/build/outputs/apk/release/app-release.apk NewTV.apk
       - name: Publish APK as a release
         env:
