@@ -19,6 +19,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      # Keep one signing key so new builds install over old ones.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: newtv-debug-keystore
       - run: gradle :app:assembleDebug
       - run: cp app/build/outputs/apk/debug/app-debug.apk NewTV.apk
       - name: Publish APK as a release
