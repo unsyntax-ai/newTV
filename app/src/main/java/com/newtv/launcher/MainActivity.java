@@ -132,6 +132,7 @@ public class MainActivity extends Activity {
     private TextView allAppsButton;
     private TextView picksButton;
     private FrameLayout picksLayer;
+    private PicksPage picksPage;
     private boolean picksOpen;
     private FrameLayout canvas;
     private LinearLayout appRow;
@@ -622,25 +623,15 @@ public class MainActivity extends Activity {
         picksLayer = new FrameLayout(this);
         picksLayer.setVisibility(View.GONE);
 
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(u(56), u(28), u(56), 0);
-        page.addView(text("Picks", 26, Color.WHITE, bold));
-
-        // Empty for now. Shared videos will appear here as thumbnails and go away once watched.
-        TextView empty = text("Nothing shared yet.\nVideos shared with you will appear here, and disappear once you have watched them.",
-                15, 0x99FFFFFF, regular);
-        empty.setGravity(Gravity.CENTER);
-        empty.setLineSpacing(u(6), 1f);
-        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, 0, 1f);
-        page.addView(empty, ep);
-        picksLayer.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        picksPage = new PicksPage(this, unit, regular, bold);
+        picksLayer.addView(picksPage, new FrameLayout.LayoutParams(-1, -1));
         return picksLayer;
     }
 
     private void openPicks() {
         if (picksOpen || allOpen) return;
         picksOpen = true;
+        picksPage.refresh();
         fadeGlowOut();
         transition(picksLayer, true);
     }

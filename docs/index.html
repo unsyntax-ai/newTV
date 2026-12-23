@@ -3,204 +3,406 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>NewTV photos</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>NewTV</title>
 <style>
 :root{
-  --bg:#f5f5f7;--card:#fff;--fg:#111114;--muted:#6e6e73;--line:#e3e3e8;
-  --accent:#0071e3;--accent-fg:#fff;--danger:#d92d20;--radius:14px;
-  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
-}
-@media (prefers-color-scheme:dark){
-  :root{--bg:#000;--card:#1c1c1e;--fg:#f5f5f7;--muted:#98989d;--line:#2c2c2e;--accent:#0a84ff}
+  --fg:#f5f5f7;--muted:rgba(245,245,247,.62);--line:rgba(255,255,255,.16);
+  --glass:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+  --accent:#0a84ff;--danger:#ff453a;--ok:#30d158;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Arimo,system-ui,sans-serif;
 }
 *{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--font);min-height:100vh}
-main{max-width:980px;margin:0 auto;padding:32px 20px 80px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;gap:12px}
+html{background:#0b0b0e}
+body{color:var(--fg);font:15px/1.45 var(--font);min-height:100vh;
+  background:radial-gradient(900px 600px at 12% -10%,rgba(10,132,255,.28),transparent 60%),
+             radial-gradient(800px 600px at 100% 10%,rgba(191,90,242,.22),transparent 60%),
+             radial-gradient(900px 700px at 50% 120%,rgba(48,209,88,.12),transparent 60%),#0b0b0e;
+  background-attachment:fixed}
+main{max-width:1020px;margin:0 auto;padding:30px 20px 90px}
+.hidden{display:none!important}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:22px;
+  backdrop-filter:blur(26px) saturate(1.4);-webkit-backdrop-filter:blur(26px) saturate(1.4);
+  box-shadow:0 10px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)}
 h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
-.sub{color:var(--muted);margin-top:2px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 16px;cursor:pointer;background:var(--accent);color:var(--accent-fg)}
-button.quiet{background:transparent;color:var(--accent);padding:8px 10px}
-button.danger{background:transparent;color:var(--danger)}
-button:disabled{opacity:.5;cursor:default}
-input{font:inherit;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
-label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
-.login{max-width:380px;margin:12vh auto 0}
-.login h1{margin-bottom:4px}
-.login button{width:100%;margin-top:20px}
-.msg{margin-top:14px;font-size:14px;min-height:20px}
-.msg.err{color:var(--danger)}.msg.ok{color:#198754}
-.drop{border:2px dashed var(--line);border-radius:var(--radius);padding:34px 20px;text-align:center;color:var(--muted);transition:.15s}
-.drop.over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.drop strong{color:var(--fg)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px;margin-top:22px}
-.tile{position:relative;border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--line);aspect-ratio:16/10}
+h2{font-size:19px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted)}
+button,.btn{font:inherit;font-weight:600;color:var(--fg);cursor:pointer;border-radius:999px;padding:10px 20px;
+  background:linear-gradient(135deg,rgba(255,255,255,.26),rgba(255,255,255,.08));border:1px solid var(--line);
+  transition:transform .35s cubic-bezier(.34,1.8,.5,1),background .2s}
+button:hover,.btn:hover{transform:scale(1.05,1.03);background:linear-gradient(135deg,rgba(255,255,255,.36),rgba(255,255,255,.14))}
+button:active{transform:scale(.97)}
+button.primary{background:linear-gradient(135deg,#3b9bff,#0a6fe0);border-color:rgba(255,255,255,.35)}
+button.danger{color:#ff8a82}
+button:disabled{opacity:.45;cursor:default;transform:none}
+input[type=text],input[type=url]{font:inherit;color:var(--fg);width:100%;padding:11px 16px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(0,0,0,.28);outline:none}
+input:focus{border-color:rgba(255,255,255,.5)}
+
+/* lock screen */
+.lock{max-width:380px;margin:14vh auto 0;padding:34px 28px;text-align:center}
+.lock p{margin:6px 0 24px}
+#code{font-size:34px;letter-spacing:.5em;text-align:center;padding:14px 10px 14px 24px;font-variant-numeric:tabular-nums}
+.msg{min-height:22px;margin-top:14px;font-size:14px}
+.msg.err{color:#ff8a82}.msg.ok{color:var(--ok)}
+
+/* app */
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px;flex-wrap:wrap}
+header .grow{flex:1}
+.chip{padding:5px 14px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:var(--muted)}
+nav{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}
+nav button.on{background:linear-gradient(135deg,#fff,#dfe3ee);color:#000;border-color:#fff}
+.panel{padding:22px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.bar .grow{flex:1;min-width:220px}
+.stats{color:var(--muted);font-size:13px;margin:14px 2px 4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:16px}
+.grid.nine{grid-template-columns:repeat(3,1fr)}
+.tile{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:rgba(0,0,0,.35)}
 .tile img{width:100%;height:100%;object-fit:cover;display:block}
-.tile .bar{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;padding:6px 8px;
-  background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:12px}
-.tile button.danger{color:#fff;background:rgba(0,0,0,.35);padding:4px 10px;font-size:12px;border-radius:8px}
-.count{color:var(--muted);margin-top:22px}
-.empty{color:var(--muted);text-align:center;padding:40px 0}
-.hidden{display:none}
+.tile .ph{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;color:var(--muted)}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;padding:22px 10px 8px;font-size:12px;
+  background:linear-gradient(transparent,rgba(0,0,0,.72));display:flex;gap:8px;align-items:flex-end;justify-content:space-between}
+.tile .cap span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .kind{position:absolute;top:8px;left:8px;padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;
+  background:rgba(0,0,0,.5);border:1px solid var(--line)}
+.tile button{padding:3px 12px;font-size:12px;background:rgba(0,0,0,.45)}
+.slot{display:grid;place-items:center;border:2px dashed var(--line);background:transparent;color:var(--muted);cursor:pointer;font-size:32px}
+.slot:hover{border-color:rgba(255,255,255,.5);color:var(--fg)}
+.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:34px 0}
+.invite{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;margin-top:10px;border-radius:16px;border:1px solid var(--line);background:rgba(0,0,0,.2)}
+.invite.off{opacity:.5}
+.linkbox{margin-top:16px;padding:16px;border-radius:16px;border:1px solid rgba(48,209,88,.5);background:rgba(48,209,88,.08);word-break:break-all;font-size:13px}
 .note{font-size:13px;color:var(--muted);margin-top:10px}
 </style>
 </head>
 <body>
 <main>
-  <!-- Shown when config.js is still empty -->
-  <section id="setup" class="card hidden">
-    <h1>Almost there</h1>
-    <p class="sub">Add your Supabase address and public key to <code>docs/config.js</code>, then reload this page.</p>
+  <section id="setup" class="glass lock hidden"><h2>Not set up yet</h2><p class="sub">Add the project address and public key to <code>config.js</code>.</p></section>
+
+  <!-- 6-digit code -->
+  <section id="lock" class="glass lock hidden">
+    <h1>NewTV</h1>
+    <p class="sub" id="lockText">Enter your 6-digit code.</p>
+    <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="6-digit code">
+    <div id="lockMsg" class="msg err"></div>
   </section>
 
-  <!-- Sign in -->
-  <section id="login" class="login hidden">
-    <h1>NewTV photos</h1>
-    <p class="sub">Sign in to manage the photo frame.</p>
-    <form id="loginForm" class="card" style="margin-top:22px">
-      <label for="email">Email</label>
-      <input id="email" type="email" autocomplete="username" required>
-      <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" required>
-      <button type="submit" id="signIn">Sign in</button>
-      <div id="loginMsg" class="msg err"></div>
-    </form>
-  </section>
-
-  <!-- Manage photos -->
   <section id="app" class="hidden">
     <header>
-      <div><h1>Photo frame</h1><p class="sub">Photos you add here appear on the TV home screen.</p></div>
-      <button class="quiet" id="signOut">Sign out</button>
+      <h1>NewTV</h1><span class="chip" id="who"></span><span class="grow"></span>
+      <button id="lockBtn">Lock</button>
     </header>
-    <div class="drop" id="drop">
-      <p><strong>Drop photos here</strong> or</p>
-      <p style="margin-top:12px"><button id="pick">Choose photos</button></p>
-      <p class="note">JPG, PNG or WebP. Large photos are shrunk to 1600 px so the TV stays fast.</p>
-      <input id="file" type="file" accept="image/jpeg,image/png,image/webp" multiple class="hidden">
-    </div>
-    <div id="upMsg" class="msg"></div>
-    <p id="count" class="count"></p>
-    <div id="grid" class="grid"></div>
+    <nav id="tabs"></nav>
+
+    <!-- Canvas: the up-to-9 photos on the TV home screen (admin) -->
+    <section id="v-canvas" class="glass panel hidden">
+      <h2>Home canvas</h2>
+      <p class="sub">Up to 9 photos, shown one after another on the TV home screen.</p>
+      <div class="bar" style="margin-top:16px"><button class="primary" id="addCanvas">Add photos</button><span class="msg" id="canvasMsg" style="margin:0"></span></div>
+      <input type="file" id="fileCanvas" accept="image/jpeg,image/png,image/webp" multiple class="hidden">
+      <div id="canvasGrid" class="grid nine"></div>
+    </section>
+
+    <!-- Picks: pictures, videos and links (admin and shared users) -->
+    <section id="v-picks" class="glass panel hidden">
+      <h2 id="picksTitle">Picks</h2>
+      <p class="sub">Pictures, videos and links that appear in Picks on the TV. When a section is full, the oldest is replaced.</p>
+      <div class="bar" style="margin-top:16px">
+        <button class="primary" id="addPic">Add pictures</button>
+        <button class="primary" id="addVid">Add videos</button>
+        <input type="url" id="link" class="grow" placeholder="Paste a link (https://...)" autocomplete="off">
+        <button id="addLink">Add link</button>
+      </div>
+      <input type="file" id="filePic" accept="image/jpeg,image/png,image/webp" multiple class="hidden">
+      <input type="file" id="fileVid" accept="video/mp4,video/webm" multiple class="hidden">
+      <div class="msg" id="picksMsg"></div>
+      <p class="note">Pictures: JPG, PNG, WebP. Videos: MP4 or WebM, up to 50 MB. Links: https only.</p>
+      <p class="stats" id="stats"></p>
+      <div class="bar" id="filters"></div>
+      <div id="picksGrid" class="grid"></div>
+    </section>
+
+    <!-- People: invite links (admin) -->
+    <section id="v-people" class="glass panel hidden">
+      <h2>Invite people</h2>
+      <p class="sub">Each person gets their own link. It lets them add to Picks and nothing else. Revoke it any time.</p>
+      <div class="bar" style="margin-top:16px"><input type="text" id="inviteName" class="grow" placeholder="Name, for example Anna" maxlength="40" autocomplete="off"><button class="primary" id="makeInvite">Create link</button></div>
+      <div id="newLink" class="linkbox hidden"></div>
+      <div id="invites"></div>
+    </section>
   </section>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"
+        integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
 <script src="config.js"></script>
 <script>
 const $ = s => document.querySelector(s);
+const show = (sel, on) => $(sel).classList.toggle("hidden", !on);
 const cfg = window.NEWTV || {};
-const show = (id, on) => $(id).classList.toggle("hidden", !on);
-const BUCKET = "photos";
-const MAX_SIDE = 1600;
+const LIM = { canvas: 9, pic: 99, video: 99, url: 9 };
+const ERR = {
+  bad: "That code is not right.", locked: "Too many tries. Locked for 15 minutes.", unset: "No code has been set yet.",
+  signed_out: "Signed out.", canvas_full: "The canvas holds 9 photos. Delete one first.", too_large: "That file is too large.",
+  file_type: "That file type is not allowed.", bad_link: "The link must start with https://", not_allowed: "Not allowed.",
+  file_missing: "The upload did not finish. Try again.", server: "Something went wrong. Try again."
+};
 
-if (!cfg.url || !cfg.anonKey) {
-  show("#setup", true);
-} else {
-  const sb = supabase.createClient(cfg.url, cfg.anonKey);
+let token = null, role = null, who = "", items = [], tab = "", filter = "all", sb = null;
 
-  const screen = async () => {
-    const { data } = await sb.auth.getSession();
-    const signedIn = !!data.session;
-    show("#login", !signedIn);
-    show("#app", signedIn);
-    if (signedIn) loadPhotos();
-  };
+if (!cfg.url || !cfg.anonKey) { show("#setup", true); }
+else { sb = supabase.createClient(cfg.url, cfg.anonKey, { auth: { persistSession: false, autoRefreshToken: false } }); boot(); }
 
-  $("#loginForm").addEventListener("submit", async e => {
-    e.preventDefault();
-    $("#signIn").disabled = true;
-    $("#loginMsg").textContent = "";
-    const { error } = await sb.auth.signInWithPassword({ email: $("#email").value.trim(), password: $("#password").value });
-    $("#signIn").disabled = false;
-    if (error) { $("#loginMsg").textContent = "That email or password is not right."; return; }
-    $("#password").value = "";
-    screen();
-  });
-
-  $("#signOut").addEventListener("click", async () => { await sb.auth.signOut(); screen(); });
-
-  // ---- upload ------------------------------------------------------------------------------
-  const drop = $("#drop");
-  $("#pick").addEventListener("click", () => $("#file").click());
-  $("#file").addEventListener("change", e => upload([...e.target.files]));
-  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", e => upload([...e.dataTransfer.files]));
-
-  async function shrink(file) {
-    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas");
-    c.width = Math.round(bmp.width * scale);
-    c.height = Math.round(bmp.height * scale);
-    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-    return new Promise(res => c.toBlob(res, "image/jpeg", 0.86));
+async function api(action, data = {}) {
+  let r;
+  try {
+    r = await fetch(cfg.url + "/functions/v1/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: cfg.anonKey, Authorization: "Bearer " + cfg.anonKey },
+      body: JSON.stringify({ action, token, ...data })
+    });
+  } catch { throw Object.assign(new Error("offline"), { code: "server" }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (j.error === "signed_out" && action !== "login") lock("Your session ended. Enter your code again.");
+    throw Object.assign(new Error(j.error || "server"), { code: j.error || "server" });
   }
-
-  async function upload(files) {
-    files = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
-    const msg = $("#upMsg");
-    if (!files.length) { msg.className = "msg err"; msg.textContent = "Choose JPG, PNG or WebP photos."; return; }
-    let done = 0, failed = 0;
-    for (const f of files) {
-      msg.className = "msg"; msg.textContent = `Uploading ${done + failed + 1} of ${files.length}...`;
-      try {
-        const blob = await shrink(f);
-        const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-        const up = await sb.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
-        if (up.error) throw up.error;
-        const row = await sb.from("photos").insert({ path });
-        if (row.error) { await sb.storage.from(BUCKET).remove([path]); throw row.error; }
-        done++;
-      } catch (err) { failed++; console.error(err); }
-    }
-    $("#file").value = "";
-    msg.className = failed ? "msg err" : "msg ok";
-    msg.textContent = failed ? `${done} added, ${failed} failed.` : `${done} photo${done === 1 ? "" : "s"} added. They reach the TV within a few minutes.`;
-    loadPhotos();
-  }
-
-  // ---- list and delete ---------------------------------------------------------------------
-  async function loadPhotos() {
-    const { data, error } = await sb.from("photos").select("id,path,created_at").order("created_at", { ascending: false });
-    const grid = $("#grid");
-    grid.innerHTML = "";
-    if (error) { $("#count").textContent = "Could not load photos."; return; }
-    $("#count").textContent = data.length ? `${data.length} photo${data.length === 1 ? "" : "s"} on the TV` : "";
-    if (!data.length) { grid.innerHTML = '<p class="empty" style="grid-column:1/-1">No photos yet. Add some above.</p>'; return; }
-    for (const p of data) {
-      const url = sb.storage.from(BUCKET).getPublicUrl(p.path).data.publicUrl;
-      const tile = document.createElement("div");
-      tile.className = "tile";
-      const img = document.createElement("img");
-      img.loading = "lazy"; img.alt = ""; img.src = url;
-      const bar = document.createElement("div");
-      bar.className = "bar";
-      const when = document.createElement("span");
-      when.textContent = new Date(p.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-      const del = document.createElement("button");
-      del.className = "danger"; del.textContent = "Delete";
-      del.addEventListener("click", () => remove(p));
-      bar.append(when, del);
-      tile.append(img, bar);
-      grid.append(tile);
-    }
-  }
-
-  async function remove(p) {
-    if (!confirm("Delete this photo? It disappears from the TV.")) return;
-    const r = await sb.from("photos").delete().eq("id", p.id);
-    if (r.error) { alert("Could not delete it."); return; }
-    await sb.storage.from(BUCKET).remove([p.path]);
-    loadPhotos();
-  }
-
-  sb.auth.onAuthStateChange(() => {});
-  screen();
+  return j;
 }
+const say = (sel, text, kind) => { const e = $(sel); e.textContent = text; e.className = "msg" + (kind ? " " + kind : ""); };
+const say2 = (sel, text, kind) => say(sel, text, kind);
+const errText = e => ERR[e.code] || ERR.server;
+
+// ---- start, lock, unlock -----------------------------------------------------------------------
+async function boot() {
+  const m = location.hash.match(/^#i=([0-9a-f]{20,200})$/);
+  if (m) { localStorage.setItem("nt_invite", m[1]); sessionStorage.removeItem("nt_admin"); history.replaceState(null, "", location.pathname); }
+  token = sessionStorage.getItem("nt_admin") || localStorage.getItem("nt_invite");
+  if (!token) return lock();
+  try { const j = await api("whoami"); enter(j.role, j.name); }
+  catch { /* api() already showed the lock screen */ }
+}
+
+function lock(text) {
+  token = null; role = null;
+  sessionStorage.removeItem("nt_admin");
+  const hadInvite = !!localStorage.getItem("nt_invite");
+  show("#app", false); show("#lock", true);
+  $("#lockText").textContent = text || "Enter your 6-digit code.";
+  if (hadInvite && text) { localStorage.removeItem("nt_invite"); $("#lockText").textContent = "This link is no longer active."; }
+  $("#code").value = ""; $("#code").focus();
+}
+
+$("#code").addEventListener("input", async e => {
+  const el = e.target; el.value = el.value.replace(/\D/g, "").slice(0, 6);
+  if (el.value.length < 6) return;
+  el.disabled = true; say("#lockMsg", "", "err");
+  try {
+    const j = await api("login", { code: el.value });
+    token = j.token; sessionStorage.setItem("nt_admin", token);
+    enter("admin", "Admin");
+  } catch (err) { say("#lockMsg", errText(err), "err"); }
+  el.disabled = false; el.value = ""; el.focus();
+});
+
+$("#lockBtn").addEventListener("click", async () => {
+  try { await api("logout"); } catch {}
+  localStorage.removeItem("nt_invite");
+  lock();
+});
+
+function enter(r, name) {
+  role = r; who = name;
+  show("#lock", false); show("#app", true);
+  $("#who").textContent = r === "admin" ? "Admin" : "Shared: " + name;
+  const names = r === "admin" ? [["canvas", "Canvas"], ["picks", "Picks"], ["people", "People"]] : [["picks", "Add to Picks"]];
+  $("#tabs").innerHTML = "";
+  for (const [id, label] of names) {
+    const b = document.createElement("button"); b.textContent = label; b.dataset.tab = id;
+    b.addEventListener("click", () => go(id)); $("#tabs").append(b);
+  }
+  $("#picksTitle").textContent = r === "admin" ? "Picks" : "Add to Picks";
+  go(names[0][0]);
+}
+
+function go(id) {
+  tab = id;
+  for (const b of $("#tabs").children) b.classList.toggle("on", b.dataset.tab === id);
+  for (const v of ["canvas", "picks", "people"]) show("#v-" + v, v === id);
+  if (id === "people") loadInvites(); else load();
+}
+
+// ---- reading the list (public, read-only) ------------------------------------------------------
+async function load() {
+  const r = await fetch(cfg.url + "/rest/v1/items?select=id,kind,path,url,thumb,title,added_by,created_at&order=created_at.desc&limit=400",
+    { headers: { apikey: cfg.anonKey, Authorization: "Bearer " + cfg.anonKey } });
+  items = r.ok ? await r.json() : [];
+  if (tab === "canvas") renderCanvas(); else renderPicks();
+}
+const media = p => cfg.url + "/storage/v1/object/public/media/" + p;
+const thumbOf = it => (it.kind === "canvas" || it.kind === "pic") ? media(it.path) : it.thumb;
+const count = k => items.filter(i => i.kind === k).length;
+
+function tile(it, canDelete) {
+  const t = document.createElement("div"); t.className = "tile";
+  const src = thumbOf(it);
+  if (src) { const im = document.createElement("img"); im.loading = "lazy"; im.alt = ""; im.src = src; t.append(im); }
+  else { const p = document.createElement("div"); p.className = "ph"; p.textContent = it.kind === "video" ? "▶" : "↗"; t.append(p); }
+  const k = document.createElement("div"); k.className = "kind";
+  k.textContent = { canvas: "Canvas", pic: "Picture", video: "Video", url: "Link" }[it.kind]; t.append(k);
+  const cap = document.createElement("div"); cap.className = "cap";
+  const s = document.createElement("span"); s.textContent = (it.title ? it.title + " · " : "") + it.added_by; cap.append(s);
+  if (canDelete) {
+    const d = document.createElement("button"); d.className = "danger"; d.textContent = "Delete";
+    d.addEventListener("click", () => remove(it)); cap.append(d);
+  }
+  t.append(cap); return t;
+}
+
+function renderCanvas() {
+  const g = $("#canvasGrid"); g.innerHTML = "";
+  const list = items.filter(i => i.kind === "canvas");
+  for (const it of list) g.append(tile(it, true));
+  for (let i = list.length; i < LIM.canvas; i++) {
+    const s = document.createElement("div"); s.className = "tile slot"; s.textContent = "+";
+    s.addEventListener("click", () => $("#fileCanvas").click()); g.append(s);
+  }
+}
+
+function renderPicks() {
+  $("#stats").textContent = `Pictures ${count("pic")}/${LIM.pic}  ·  Videos ${count("video")}/${LIM.video}  ·  Links ${count("url")}/${LIM.url}`;
+  const f = $("#filters"); f.innerHTML = "";
+  for (const [id, label] of [["all", "All"], ["pic", "Pictures"], ["video", "Videos"], ["url", "Links"]]) {
+    const b = document.createElement("button"); b.textContent = label; b.className = filter === id ? "on" : "";
+    if (filter === id) b.style.cssText = "background:#fff;color:#000";
+    b.addEventListener("click", () => { filter = id; renderPicks(); }); f.append(b);
+  }
+  const g = $("#picksGrid"); g.innerHTML = "";
+  const list = items.filter(i => i.kind !== "canvas" && (filter === "all" || i.kind === filter));
+  if (!list.length) { g.innerHTML = '<p class="empty">Nothing here yet.</p>'; return; }
+  for (const it of list) g.append(tile(it, role === "admin"));
+}
+
+async function remove(it) {
+  if (!confirm("Delete this? It disappears from the TV.")) return;
+  try { await api("delete_item", { id: it.id }); } catch (e) { alert(errText(e)); }
+  load();
+}
+
+// ---- adding ------------------------------------------------------------------------------------
+async function shrink(file, max = 1600) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise(res => c.toBlob(res, "image/jpeg", 0.86));
+}
+
+function videoThumb(file) {
+  return new Promise(res => {
+    const v = document.createElement("video"), url = URL.createObjectURL(file);
+    v.muted = true; v.playsInline = true; v.preload = "metadata"; v.src = url;
+    const done = b => { URL.revokeObjectURL(url); res(b); };
+    const timer = setTimeout(() => done(null), 10000);
+    v.onerror = () => { clearTimeout(timer); done(null); };
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    v.onseeked = () => {
+      clearTimeout(timer);
+      const w = 480, h = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16));
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(v, 0, 0, w, h); c.toBlob(done, "image/jpeg", 0.8);
+    };
+  });
+}
+
+async function upload(kind, blob, ext, type) {
+  const s = await api("sign_upload", { kind, ext, size: blob.size });
+  const r = await sb.storage.from("media").uploadToSignedUrl(s.path, s.token, blob, { contentType: type });
+  if (r.error) throw Object.assign(new Error("upload"), { code: "server" });
+  return s.path;
+}
+
+async function addImages(kind, files, msgSel) {
+  files = files.filter(f => /^image\/(jpeg|png|webp)$/.test(f.type));
+  if (!files.length) return say(msgSel, "Choose JPG, PNG or WebP pictures.", "err");
+  if (kind === "canvas") {
+    const room = LIM.canvas - count("canvas");
+    if (room <= 0) return say(msgSel, ERR.canvas_full, "err");
+    files = files.slice(0, room);
+  }
+  let ok = 0, last = "";
+  for (const f of files) {
+    say(msgSel, `Adding ${ok + 1} of ${files.length}...`);
+    try { const path = await upload(kind, await shrink(f), "jpg", "image/jpeg"); await api("add_item", { kind, path }); ok++; }
+    catch (e) { last = errText(e); }
+  }
+  say(msgSel, last ? `${ok} added. ${last}` : `${ok} added. They reach the TV within about 10 minutes.`, last ? "err" : "ok");
+  load();
+}
+
+async function addVideos(files) {
+  files = files.filter(f => /^video\/(mp4|webm)$/.test(f.type));
+  if (!files.length) return say("#picksMsg", "Use MP4 or WebM videos.", "err");
+  let ok = 0, last = "";
+  for (const f of files) {
+    if (f.size > 50 * 1024 * 1024) { last = "Videos must be 50 MB or smaller."; continue; }
+    say("#picksMsg", `Adding video ${ok + 1} of ${files.length}...`);
+    try {
+      const th = await videoThumb(f);
+      const thumb_path = th ? await upload("thumb", th, "jpg", "image/jpeg") : undefined;
+      const path = await upload("video", f, f.type === "video/webm" ? "webm" : "mp4", f.type);
+      await api("add_item", { kind: "video", path, thumb_path }); ok++;
+    } catch (e) { last = errText(e); }
+  }
+  say("#picksMsg", last ? `${ok} added. ${last}` : `${ok} added.`, last ? "err" : "ok");
+  load();
+}
+
+$("#addCanvas").addEventListener("click", () => $("#fileCanvas").click());
+$("#fileCanvas").addEventListener("change", e => { addImages("canvas", [...e.target.files], "#canvasMsg"); e.target.value = ""; });
+$("#addPic").addEventListener("click", () => $("#filePic").click());
+$("#filePic").addEventListener("change", e => { addImages("pic", [...e.target.files], "#picksMsg"); e.target.value = ""; });
+$("#addVid").addEventListener("click", () => $("#fileVid").click());
+$("#fileVid").addEventListener("change", e => { addVideos([...e.target.files]); e.target.value = ""; });
+$("#addLink").addEventListener("click", async () => {
+  const url = $("#link").value.trim(); if (!url) return;
+  try { await api("add_item", { kind: "url", url }); $("#link").value = ""; say("#picksMsg", "Link added.", "ok"); load(); }
+  catch (e) { say("#picksMsg", errText(e), "err"); }
+});
+$("#link").addEventListener("keydown", e => { if (e.key === "Enter") $("#addLink").click(); });
+
+// ---- people (invite links) ---------------------------------------------------------------------
+async function loadInvites() {
+  const j = await api("list_invites").catch(() => ({ invites: [] }));
+  const box = $("#invites"); box.innerHTML = "";
+  for (const i of j.invites) {
+    const row = document.createElement("div"); row.className = "invite" + (i.revoked ? " off" : "");
+    const n = document.createElement("span");
+    n.textContent = i.name + (i.revoked ? " (revoked)" : "") + "  ·  " + new Date(i.created_at).toLocaleDateString();
+    row.append(n);
+    if (!i.revoked) {
+      const b = document.createElement("button"); b.className = "danger"; b.textContent = "Revoke";
+      b.addEventListener("click", async () => { if (confirm("Revoke " + i.name + "'s link? It stops working at once.")) { await api("revoke_invite", { id: i.id }); loadInvites(); } });
+      row.append(b);
+    }
+    box.append(row);
+  }
+}
+$("#makeInvite").addEventListener("click", async () => {
+  const name = $("#inviteName").value.trim(); if (!name) return;
+  try {
+    const j = await api("create_invite", { name });
+    const link = location.origin + location.pathname + "#i=" + j.token;
+    const box = $("#newLink"); box.classList.remove("hidden"); box.textContent = "";
+    const p = document.createElement("div"); p.textContent = "Link for " + name + ". It is shown only now, so copy it and send it to them:";
+    const l = document.createElement("div"); l.style.cssText = "margin:10px 0;font-family:monospace"; l.textContent = link;
+    const c = document.createElement("button"); c.className = "primary"; c.textContent = "Copy link";
+    c.addEventListener("click", async () => { try { await navigator.clipboard.writeText(link); c.textContent = "Copied"; } catch { c.textContent = "Select and copy it above"; } });
+    box.append(p, l, c); $("#inviteName").value = ""; loadInvites();
+  } catch (e) { alert(errText(e)); }
+});
 </script>
 </body>
 </html>

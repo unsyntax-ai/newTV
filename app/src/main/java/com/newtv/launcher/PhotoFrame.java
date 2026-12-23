@@ -47,7 +47,7 @@ final class PhotoFrame extends FrameLayout {
     private static final long INTERVAL_MS = 9_000;
     private static final long FADE_MS = 1_400;
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
-    private static final int MAX_PHOTOS = 60;
+    private static final int MAX_PHOTOS = 9;   // the admin sets up to 9 canvas photos
 
     private final ImageView[] layers = new ImageView[2];
     private final ObjectAnimator[] drift = new ObjectAnimator[2];
@@ -155,12 +155,12 @@ final class PhotoFrame extends FrameLayout {
         if (remotePaths.isEmpty()) return null;
         String path = remotePaths.get(next++ % remotePaths.size());
         File file = new File(cacheDir(), path.replace('/', '_'));
-        if (!file.exists()) download(baseUrl + "/storage/v1/object/public/photos/" + Uri.encode(path), file);
+        if (!file.exists()) download(baseUrl + "/storage/v1/object/public/media/" + Uri.encode(path, "/"), file);
         return decodeFile(file);
     }
 
     private List<String> fetchList() throws Exception {
-        HttpURLConnection c = open(baseUrl + "/rest/v1/photos?select=path&order=created_at.desc&limit=" + MAX_PHOTOS);
+        HttpURLConnection c = open(baseUrl + "/rest/v1/items?select=path&kind=eq.canvas&order=created_at.desc&limit=" + MAX_PHOTOS);
         try {
             if (c.getResponseCode() != 200) throw new Exception("list " + c.getResponseCode());
             StringBuilder sb = new StringBuilder();
@@ -174,8 +174,8 @@ final class PhotoFrame extends FrameLayout {
             for (int i = 0; i < array.length(); i++) {
                 JSONObject o = array.getJSONObject(i);
                 String p = o.optString("path", "");
-                // Only plain file names are used, never anything that could point elsewhere.
-                if (p.matches("[A-Za-z0-9._-]{1,120}")) paths.add(p);
+                // Only the exact shape the admin panel creates is used, never anything that could point elsewhere.
+                if (p.matches("canvas/[0-9a-f-]{36}\\.(jpg|png|webp)")) paths.add(p);
             }
             return paths;
         } finally {
