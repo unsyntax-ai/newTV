@@ -178,7 +178,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Motion.init(this);
         unit = getResources().getDisplayMetrics().widthPixels / 960f;
         regular = getResources().getFont(R.font.arimo_regular);
         bold = getResources().getFont(R.font.arimo_bold);
@@ -547,9 +546,9 @@ public class MainActivity extends Activity {
             final int from = v.getLayoutParams().width;
             final int to = u(focused ? ICON_WIDE : ICON);
             // The width springs past its target and settles, while the tile squashes a little, like a drop.
-            final android.view.animation.Interpolator spring = Motion.SMOOTH;
+            final OvershootInterpolator spring = new OvershootInterpolator(1.5f);
             ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
-            a.setDuration(Motion.dur(420));
+            a.setDuration(420);
             a.setInterpolator(new LinearInterpolator());
             a.addUpdateListener(anim -> {
                 float t = anim.getAnimatedFraction();
@@ -566,9 +565,9 @@ public class MainActivity extends Activity {
             });
             v.setTag(a);
             a.start();
-            square.animate().alpha(focused ? 0f : REST_ICON_ALPHA).setDuration(Motion.dur(260)).start();
+            square.animate().alpha(focused ? 0f : REST_ICON_ALPHA).setDuration(260).start();
             tile.setBackground(focused ? new android.graphics.drawable.ColorDrawable(0xFF1C1C1E) : clearGlass);
-            wide.animate().alpha(focused ? 1f : 0f).setDuration(Motion.dur(260)).start();
+            wide.animate().alpha(focused ? 1f : 0f).setDuration(260).start();
             tile.setForeground(focused ? glass : null);
             if (focused) setGlow(app.accent);
         });
@@ -644,8 +643,8 @@ public class MainActivity extends Activity {
                 View cell = row.getChildAt(c);
                 cell.setAlpha(0f);
                 cell.setTranslationY(u(26));
-                cell.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(n * 16L, 420L)).setDuration(Motion.dur(460))
-                        .setInterpolator(Motion.SMOOTH).start();
+                cell.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(n * 16L, 420L)).setDuration(460)
+                        .setInterpolator(new OvershootInterpolator(1.3f)).start();
                 n++;
             }
         }
@@ -692,17 +691,17 @@ public class MainActivity extends Activity {
             layer.setAlpha(0f);
             layer.setScaleX(0.94f);
             layer.setScaleY(0.94f);
-            layer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Motion.dur(400))
-                    .setInterpolator(Motion.SMOOTH).start();
-            content.animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setDuration(Motion.dur(300))
+            layer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(400)
+                    .setInterpolator(new OvershootInterpolator(0.8f)).start();
+            content.animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setDuration(300)
                     .withEndAction(() -> {
                         if (allOpen || picksOpen) content.setVisibility(View.INVISIBLE);
                     }).start();
         } else {
             content.setVisibility(View.VISIBLE);
-            content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(Motion.dur(380))
-                    .setInterpolator(Motion.SMOOTH).start();
-            layer.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(Motion.dur(280))
+            content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380)
+                    .setInterpolator(new OvershootInterpolator(0.8f)).start();
+            layer.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(280)
                     .withEndAction(() -> {
                         boolean stillOpen = layer == allLayer ? allOpen : picksOpen;
                         if (!stillOpen) layer.setVisibility(View.GONE);
@@ -777,15 +776,15 @@ public class MainActivity extends Activity {
         boolean moving = app.pkg.equals(movingPkg);
         v.setOnFocusChangeListener((view, focused) -> {
             float scale = focused ? (app.pkg.equals(movingPkg) ? 1.14f : 1.08f) : 1f;
-            view.animate().scaleX(scale).scaleY(scale).setDuration(Motion.dur(260))
-                    .setInterpolator(Motion.SMOOTH)
+            view.animate().scaleX(scale).scaleY(scale).setDuration(260)
+                    .setInterpolator(new OvershootInterpolator(1.4f))
                     .setUpdateListener(an -> {
                         if (focused) moveGlow(view, TILE_RADIUS, false);
                     }).start();
             view.setForeground(focused ? glass : null);
             fadeSaturation(v, focused ? REST_SATURATION + 0.12f : SELECTED_SATURATION,
                     focused ? SELECTED_SATURATION : REST_SATURATION + 0.12f);
-            name.animate().alpha(1f).setDuration(Motion.dur(120)).start();
+            name.animate().alpha(1f).setDuration(120).start();
             name.setTextColor(focused ? Color.WHITE : 0xB3FFFFFF);
             name.setTypeface(focused ? bold : regular);
             if (focused) {
@@ -908,7 +907,7 @@ public class MainActivity extends Activity {
     private void setGlow(int argb) {
         if (glowAnim != null) glowAnim.cancel();
         glowAnim = ValueAnimator.ofObject(new ArgbEvaluator(), glowColor, argb);
-        glowAnim.setDuration(Motion.dur(500));
+        glowAnim.setDuration(500);
         glowAnim.addUpdateListener(an -> {
             glowColor = (Integer) an.getAnimatedValue();
             paintGlow();
@@ -979,8 +978,8 @@ public class MainActivity extends Activity {
             stylePill(t, focused);
             if (focused && fadesGlow) fadeGlowOut();
             // Liquid: it swells past its size and settles, wider than it is tall, like a drop of glass.
-            t.animate().scaleX(focused ? 1.09f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(Motion.dur(340))
-                    .setInterpolator(Motion.SMOOTH).start();
+            t.animate().scaleX(focused ? 1.09f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(340)
+                    .setInterpolator(new OvershootInterpolator(2.2f)).start();
         });
         t.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
@@ -1022,7 +1021,7 @@ public class MainActivity extends Activity {
 
     private static void fadeSaturation(ImageView v, float from, float to) {
         ValueAnimator a = ValueAnimator.ofFloat(from, to);
-        a.setDuration(Motion.dur(260));
+        a.setDuration(260);
         a.addUpdateListener(an -> setSaturation(v, (Float) an.getAnimatedValue()));
         a.start();
     }

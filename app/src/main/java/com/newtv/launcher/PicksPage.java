@@ -452,7 +452,7 @@ final class PicksPage extends FrameLayout {
         }
         landingScroll.scrollTo(0, 0);
         landing.setAlpha(0f);
-        landing.animate().alpha(1f).setDuration(Motion.dur(320)).start();
+        landing.animate().alpha(1f).setDuration(320).start();
         loadCells(shown, mine, 320);
         loadCells(links, mine, 480);
         if (!people.isEmpty()) people.get(0).cell.requestFocus();
@@ -543,8 +543,8 @@ final class PicksPage extends FrameLayout {
         cell.setOnFocusChangeListener((v, focused) -> {
             p.focused = focused;
             frame.setStroke(Math.max(2, u(2)), focused ? 0xFFFFFFFF : 0x33FFFFFF);
-            v.animate().scaleX(focused ? 1.12f : 1f).scaleY(focused ? 1.12f : 1f).setDuration(Motion.dur(240))
-                    .setInterpolator(Motion.SMOOTH).start();
+            v.animate().scaleX(focused ? 1.12f : 1f).scaleY(focused ? 1.12f : 1f).setDuration(240)
+                    .setInterpolator(new OvershootInterpolator(1.4f)).start();
         });
         cell.setOnClickListener(v -> showPerson(p));
         if (p.avatar != null) loadFace(p, photo);
@@ -609,8 +609,8 @@ final class PicksPage extends FrameLayout {
         cell.setOnFocusChangeListener((v, focused) -> {
             rim.setStroke(focused ? Math.max(2, u(3)) : Math.max(1, u(1)), focused ? 0xFFFFFFFF : 0x33FFFFFF);
             v.setElevation(focused ? u(8) : 0);
-            v.animate().scaleX(focused ? 1.06f : 1f).scaleY(focused ? 1.06f : 1f).setDuration(Motion.dur(240))
-                    .setInterpolator(Motion.SMOOTH).start();
+            v.animate().scaleX(focused ? 1.06f : 1f).scaleY(focused ? 1.06f : 1f).setDuration(240)
+                    .setInterpolator(new OvershootInterpolator(1.4f)).start();
         });
         cell.setOnClickListener(v -> openItem(it, list));
         return cell;
@@ -663,7 +663,7 @@ final class PicksPage extends FrameLayout {
         landingScroll.setVisibility(GONE);
         personView.setVisibility(VISIBLE);
         personView.setAlpha(0f);
-        personView.animate().alpha(1f).setDuration(Motion.dur(260)).start();
+        personView.animate().alpha(1f).setDuration(260).start();
         heading.setText(p.name);
         buildTabs();
         drawPersonGrid();
@@ -692,8 +692,8 @@ final class PicksPage extends FrameLayout {
             bg.setCornerRadius(u(40));
             pill.setBackground(bg);
             pill.setOnFocusChangeListener((v, focused) -> {
-                v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(Motion.dur(280))
-                        .setInterpolator(Motion.SMOOTH).start();
+                v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(280)
+                        .setInterpolator(new OvershootInterpolator(2f)).start();
                 if (focused && !id.equals(tab)) {
                     tab = id;
                     drawPersonGrid();
@@ -829,8 +829,8 @@ final class PicksPage extends FrameLayout {
                 bg.setColors(new int[]{0x38FFFFFF, 0x10FFFFFF});
                 b.setTextColor(Color.WHITE);
             }
-            v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(Motion.dur(260))
-                    .setInterpolator(Motion.SMOOTH).start();
+            v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(260)
+                    .setInterpolator(new OvershootInterpolator(2f)).start();
         });
         return b;
     }
@@ -880,7 +880,7 @@ final class PicksPage extends FrameLayout {
         seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x55FFFFFF));
         seek.setSplitTrack(false);
         seek.setKeyProgressIncrement(10_000);   // each Left or Right press moves 10 seconds
-        seek.setOnFocusChangeListener((v, focused) -> v.animate().scaleY(focused ? 1.5f : 1f).setDuration(Motion.dur(200)).start());
+        seek.setOnFocusChangeListener((v, focused) -> v.animate().scaleY(focused ? 1.5f : 1f).setDuration(200).start());
         timeline.addView(seek, new LinearLayout.LayoutParams(0, u(36), 1f));
         final TextView time = label("0:00 / 0:00", 14, 0xE6FFFFFF, bold);
         time.setPadding(u(16), 0, 0, 0);
@@ -915,14 +915,14 @@ final class PicksPage extends FrameLayout {
 
         hideControls[0] = () -> {
             if (!video.isPlaying()) return;    // stays while paused
-            controls.animate().alpha(0f).setDuration(Motion.dur(300)).withEndAction(() -> {
+            controls.animate().alpha(0f).setDuration(300).withEndAction(() -> {
                 if (controls.getAlpha() == 0f) controls.setVisibility(GONE);
             }).start();
         };
         final Runnable showControls = () -> {
             controls.removeCallbacks(hideControls[0]);
             controls.setVisibility(VISIBLE);
-            controls.animate().alpha(1f).setDuration(Motion.dur(200)).start();
+            controls.animate().alpha(1f).setDuration(200).start();
             controls.postDelayed(hideControls[0], 4_500);
         };
         tick[0] = () -> {
@@ -995,7 +995,7 @@ final class PicksPage extends FrameLayout {
                         if (shown != null) {
                             picture.setAlpha(0f);
                             picture.setImageBitmap(shown);
-                            picture.animate().alpha(1f).setDuration(Motion.dur(280)).start();
+                            picture.animate().alpha(1f).setDuration(280).start();
                         } else {
                             Toast.makeText(getContext(), "Could not load this picture", Toast.LENGTH_LONG).show();
                         }
