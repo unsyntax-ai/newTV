@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         View wash = new View(this);
         wash.setBackground(washDrawable);
         root.addView(wash, new FrameLayout.LayoutParams(-1, -1));
-        aura = new AuraView(this, u(AURA_BLUR));
+        aura = new AuraView(this, u(AURA_BLUR), u(ICON_RADIUS + AURA_GROW));
         root.addView(aura, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout home = new LinearLayout(this);
@@ -249,9 +249,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         // Home pressed while already home: back to the start.
         if (movingPkg != null) endMove();
-        if (allOpen) closeAllApps();
-        if (picksOpen) closePicks();
-        if (firstTile != null) firstTile.requestFocus();
+
     }
 
     @Override
@@ -398,7 +396,10 @@ public class MainActivity extends Activity {
         left.addView(clockRow);
         bar.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        bar.addView(pill("Inputs", () -> open(new Intent("com.android.tv.action.VIEW_INPUTS"))));
+        TextView inputs = pill("Inputs", () -> open(new Intent("com.android.tv.action.VIEW_INPUTS")));
+        inputs.setId(View.generateViewId());
+        inputs.setNextFocusLeftId(inputs.getId());   // Left on the first button stays put
+        bar.addView(inputs);
         wifiPill = pill("Wi-Fi", this::toggleWifi);
         bar.addView(wifiPill);
         bar.addView(pill("Settings", () -> open(new Intent(Settings.ACTION_SETTINGS))));
@@ -497,7 +498,7 @@ public class MainActivity extends Activity {
                 v.getLayoutParams().width = Math.round(from + (to - from) * spring.getInterpolation(t));
                 v.setScaleY(1f - 0.06f * (float) Math.sin(Math.PI * t));
                 v.requestLayout();
-                if (focused) moveGlow(v, ICON_RADIUS);
+                if (focused) moveGlow(v, ICON_RADIUS, t < 0.3f);
             });
             a.addListener(new AnimatorListenerAdapter() {
                 @Override
@@ -547,7 +548,7 @@ public class MainActivity extends Activity {
         // The light behind the selection follows the grid as it scrolls.
         allScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             View focus = getCurrentFocus();
-            if (allOpen && focus != null && focus.getTag(R.id.tile_app) != null) moveGlow(focus, TILE_RADIUS);
+            if (allOpen && focus != null && focus.getTag(R.id.tile_app) != null) moveGlow(focus, TILE_RADIUS, false);
         });
         page.addView(allScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         allLayer.addView(page, new FrameLayout.LayoutParams(-1, -1));
@@ -557,6 +558,7 @@ public class MainActivity extends Activity {
     private void openAllApps() {
         if (allOpen) return;
         allOpen = true;
+        allScroll.scrollTo(0, 0);
         buildAllApps(null);
         transition(allLayer, true);
         cascadeIn();
@@ -578,12 +580,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void closeAllApps() {
-        if (!allOpen) return;
-        allOpen = false;
-        transition(allLayer, false);
-        content.post(() -> allAppsButton.requestFocus());
-    }
+
 
     // ---- Picks: videos the admin shares (the sharing itself comes later) -------------------------
 
@@ -614,12 +611,7 @@ public class MainActivity extends Activity {
         transition(picksLayer, true);
     }
 
-    private void closePicks() {
-        if (!picksOpen) return;
-        picksOpen = false;
-        transition(picksLayer, false);
-        content.post(() -> picksButton.requestFocus());
-    }
+
 
     /** The iPhone-unlock move: the page rises in with a little spring while the home screen eases away. */
     private void transition(View layer, boolean open) {
@@ -716,7 +708,7 @@ public class MainActivity extends Activity {
             view.animate().scaleX(scale).scaleY(scale).setDuration(260)
                     .setInterpolator(new OvershootInterpolator(1.4f))
                     .setUpdateListener(an -> {
-                        if (focused) moveGlow(view, TILE_RADIUS);
+                        if (focused) moveGlow(view, TILE_RADIUS, false);
                     }).start();
             view.setForeground(focused ? glass : null);
             fadeSaturation(v, focused ? REST_SATURATION + 0.12f : SELECTED_SATURATION,
@@ -726,7 +718,7 @@ public class MainActivity extends Activity {
             name.setTypeface(focused ? bold : regular);
             if (focused) {
                 setGlow(app.accent);
-                moveGlow(view, TILE_RADIUS);
+                moveGlow(view, TILE_RADIUS, true);
             }
         });
         if (moving) v.setScaleX(1.14f);
@@ -857,16 +849,13 @@ public class MainActivity extends Activity {
     }
 
     /** Puts the light behind [tile], with the tile's shape, and centres the wash on it. */
-    private void moveGlow(View tile, int radiusU) {
+    private void moveGlow(View tile, int radiusU, boolean moveWash) {
         int[] loc = new int[2];
         tile.getLocationInWindow(loc);
         float w = tile.getWidth() * tile.getScaleX();
         float h = tile.getHeight() * tile.getScaleY();
         float grow = u(AURA_GROW);
-        aura.setShape(loc[0] - grow, loc[1] - grow, loc[0] + w + grow, loc[1] + h + grow, u(radiusU) + grow);
-        int sw = getResources().getDisplayMetrics().widthPixels;
-        int sh = getResources().getDisplayMetrics().heightPixels;
-        washDrawable.setGradientCenter((loc[0] + w / 2f) / sw, (loc[1] + h / 2f) / sh);
+
     }
 
     /** The most colourful part of the artwork. Grey artwork gives a soft grey. */
