@@ -188,6 +188,9 @@ final class PicksPage extends FrameLayout {
             open = null;
             drawLanding();
         }
+        post(() -> {                 // opening Picks always selects the first person
+            if (open == null && !people.isEmpty() && people.get(0).cell != null) people.get(0).cell.requestFocus();
+        });
         if (!remote()) {
             status.setText("Picks is not connected yet.");
             return;
