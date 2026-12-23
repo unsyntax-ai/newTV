@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -44,16 +45,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The Picks screen: pictures, videos and links that people added in the admin panel. Pictures and
- * videos open full screen; a link opens in whichever app handles it (YouTube for YouTube links).
- * The TV only reads. Everything it downloads is checked: HTTPS only, known hosts only, exact
- * file-name shapes, and size limits.
+ * The Picks screen: pictures, videos and links that people added in the admin panel. A large
+ * preview of the selected pick sits on the left and a short list on the right. Pictures and videos
+ * open full screen; a link opens in whichever app handles it (YouTube for YouTube links). A pick
+ * leaves the list once it has been watched to the end or closed. That is remembered on this TV
+ * only; the TV never writes anything back. Everything it downloads is checked: HTTPS only, known
+ * hosts only, exact file-name shapes, and size limits.
  */
 final class PicksPage extends FrameLayout {
-    private static final int COLUMNS = 4;
-    private static final int GAP = 16;
-    private static final int TILE_W = 193;                 // units; 4 columns fit the page
-    private static final int TILE_H = TILE_W * 9 / 16;
+    private static final int PREVIEW_W = 560;              // units
+    private static final int PREVIEW_H = PREVIEW_W * 9 / 16;
+    private static final int ROW_H = 58;
     private static final long MAX_PIC_BYTES = 9L * 1024 * 1024;
     private static final long MAX_THUMB_BYTES = 3L * 1024 * 1024;
     private static final String UUID = "[0-9a-f-]{36}";
@@ -68,22 +70,30 @@ final class PicksPage extends FrameLayout {
     private final Typeface regular, bold;
     private final String baseUrl, anonKey;
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
+    private final SharedPreferences seenPrefs;
 
+    private final TextView heading;
     private final TextView status;
-    private final LinearLayout pills;
-    private final LinearLayout grid;
+    private final LinearLayout list;
     private final ScrollView scroll;
+    private final LinearLayout stage;
+    private final ImageView previewImage;
+    private final TextView previewMark;
+    private final TextView previewTitle;
+    private final TextView previewKind;
     private final List<Item> all = new ArrayList<>();
-    private final List<View> tiles = new ArrayList<>();
-    private String filter = "all";
+    private final List<View> rows = new ArrayList<>();
     private boolean failed;
     private int generation;
+    private int previewGeneration;
+    private Item selected;
 
     PicksPage(Context context, float unit, Typeface regular, Typeface bold) {
         super(context);
         this.unit = unit;
         this.regular = regular;
         this.bold = bold;
+        this.seenPrefs = context.getSharedPreferences("picks_seen", Context.MODE_PRIVATE);
         String url = context.getString(R.string.supabase_url).trim();
         this.baseUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         this.anonKey = context.getString(R.string.supabase_anon_key).trim();
@@ -92,33 +102,74 @@ final class PicksPage extends FrameLayout {
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(u(56), u(28), u(56), 0);
         page.setClipChildren(false);
+        heading = label("Picks", 26, Color.WHITE, bold);
+        page.addView(heading);
 
-        LinearLayout head = new LinearLayout(context);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(label("Picks", 26, Color.WHITE, bold), new LinearLayout.LayoutParams(0, -2, 1f));
-        pills = new LinearLayout(context);
-        pills.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(pills);
-        page.addView(head);
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        body.setClipChildren(false);
+        body.setPadding(0, u(22), 0, 0);
 
-        status = label("", 15, 0x99FFFFFF, regular);
-        status.setGravity(Gravity.CENTER);
-        status.setLineSpacing(u(6), 1f);
+        // Left: the selected pick, large.
+        stage = new LinearLayout(context);
+        stage.setOrientation(LinearLayout.VERTICAL);
+        FrameLayout box = new FrameLayout(context);
+        box.setBackgroundColor(0xFF1C1C1E);
+        box.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), u(20)); }
+        });
+        box.setClipToOutline(true);
+        previewImage = new ImageView(context);
+        previewImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        box.addView(previewImage, new LayoutParams(-1, -1));
+        previewMark = label("", 34, Color.WHITE, bold);
+        previewMark.setGravity(Gravity.CENTER);
+        previewMark.setPadding(u(26), u(12), u(26), u(12));
+        GradientDrawable mb = new GradientDrawable();
+        mb.setColor(0x99000000);
+        mb.setCornerRadius(u(60));
+        previewMark.setBackground(mb);
+        box.addView(previewMark, new LayoutParams(-2, -2, Gravity.CENTER));
+        GradientDrawable rim = new GradientDrawable();
+        rim.setColor(Color.TRANSPARENT);
+        rim.setCornerRadius(u(20));
+        rim.setStroke(Math.max(1, u(1)), 0x33FFFFFF);
+        box.setForeground(rim);
+        stage.addView(box, new LinearLayout.LayoutParams(u(PREVIEW_W), u(PREVIEW_H)));
+        previewTitle = label("", 22, Color.WHITE, bold);
+        previewTitle.setSingleLine();
+        previewTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(u(PREVIEW_W), -2);
+        tp.topMargin = u(16);
+        stage.addView(previewTitle, tp);
+        previewKind = label("", 14, 0x99FFFFFF, regular);
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-2, -2);
+        kp.topMargin = u(4);
+        stage.addView(previewKind, kp);
+        body.addView(stage, new LinearLayout.LayoutParams(-2, -2));
 
-        grid = new LinearLayout(context);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setClipChildren(false);
+        // Right: the list.
+        list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setClipChildren(false);
         scroll = new ScrollView(context);
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setPadding(u(14), u(26), u(14), u(40));
-        scroll.addView(grid);
+        scroll.setPadding(u(12), u(4), u(12), u(40));
+        scroll.addView(list);
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> loadVisible());
-        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -1, 1f);
+        sp.leftMargin = u(20);
+        body.addView(scroll, sp);
+
+        page.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(page, new LayoutParams(-1, -1));
+        status = label("", 15, 0x99FFFFFF, regular);
+        status.setGravity(Gravity.CENTER);
+        status.setLineSpacing(u(6), 1f);
         addView(status, new LayoutParams(-1, -1));
-        buildPills();
+        stage.setVisibility(INVISIBLE);
     }
 
     private int u(float v) {
@@ -136,6 +187,21 @@ final class PicksPage extends FrameLayout {
 
     private boolean remote() {
         return baseUrl.startsWith("https://") && !anonKey.isEmpty();
+    }
+
+    // ---- what has been watched (kept on this TV only) --------------------------------------------
+
+    private Set<String> seen() {
+        return new HashSet<>(seenPrefs.getStringSet("ids", new HashSet<String>()));
+    }
+
+    private void markSeen(Item it) {
+        Set<String> ids = seen();
+        ids.add(it.id);
+        seenPrefs.edit().putStringSet("ids", ids).apply();
+        int at = all.indexOf(it);
+        all.remove(it);
+        rebuild(Math.max(0, at));
     }
 
     // ---- loading the list -----------------------------------------------------------------------
@@ -160,15 +226,21 @@ final class PicksPage extends FrameLayout {
                 if (mine != generation) return;
                 failed = result == null;
                 if (result != null) {
+                    Set<String> done = seen();
+                    Set<String> present = new HashSet<>();
                     all.clear();
-                    all.addAll(result);
+                    for (Item it : result) {
+                        present.add(it.id);
+                        if (!done.contains(it.id)) all.add(it);
+                    }
+                    done.retainAll(present);   // forget watched picks that are gone from the server
+                    seenPrefs.edit().putStringSet("ids", done).apply();
                 }
-                rebuild(true);
+                rebuild(0);
                 if (result != null) pool.execute(this::pruneCache);
             });
         });
     }
-
     private List<Item> fetchItems() throws Exception {
         HttpURLConnection c = open(baseUrl + "/rest/v1/items?select=id,kind,path,url,thumb,title"
                 + "&kind=in.(pic,video,url)&order=created_at.desc&limit=220");
@@ -239,173 +311,149 @@ final class PicksPage extends FrameLayout {
 
     // ---- building the screen --------------------------------------------------------------------
 
-    private void buildPills() {
-        pills.removeAllViews();
-        String[][] defs = {{"all", "All"}, {"pic", "Pictures"}, {"video", "Videos"}, {"url", "Links"}};
-        for (String[] d : defs) {
-            final String id = d[0];
-            TextView p = label(d[1], 14, Color.WHITE, bold);
-            p.setGravity(Gravity.CENTER);
-            p.setPadding(u(22), u(9), u(22), u(9));
-            p.setFocusable(true);
-            p.setClickable(true);
-            GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x38FFFFFF, 0x10FFFFFF});
-            bg.setCornerRadius(u(40));
-            p.setBackground(bg);
-            p.setTag(id);
-            styleCheck(p, bg, false);
-            p.setOnFocusChangeListener((v, focused) -> {
-                styleCheck(p, bg, focused);
-                p.animate().scaleX(focused ? 1.09f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(320)
-                        .setInterpolator(new OvershootInterpolator(2f)).start();
-            });
-            p.setOnClickListener(v -> {
-                filter = id;
-                rebuild(false);
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.leftMargin = u(10);
-            pills.addView(p, lp);
-        }
+    private static String kindName(Item it) {
+        return it.kind.equals("pic") ? "Photo" : it.kind.equals("video") ? "Video" : "Link";
     }
 
-    private void styleCheck(TextView p, GradientDrawable bg, boolean focused) {
-        boolean chosen = filter.equals(p.getTag());
-        if (focused) {
-            bg.setColors(new int[]{0xFFFFFFFF, 0xE6E4E6EE});
-            bg.setStroke(Math.max(1, u(1)), 0xFFFFFFFF);
-            p.setTextColor(Color.BLACK);
-        } else if (chosen) {
-            bg.setColors(new int[]{0x99FFFFFF, 0x55FFFFFF});
-            bg.setStroke(Math.max(1, u(1)), 0xAAFFFFFF);
-            p.setTextColor(Color.WHITE);
-        } else {
-            bg.setColors(new int[]{0x38FFFFFF, 0x10FFFFFF});
-            bg.setStroke(Math.max(1, u(1)), 0x40FFFFFF);
-            p.setTextColor(Color.WHITE);
+    private String titleOf(Item it) {
+        if (!it.title.isEmpty()) return it.title;
+        if (it.kind.equals("url")) {
+            try {
+                String host = Uri.parse(it.url).getHost();
+                if (host != null) return host.startsWith("www.") ? host.substring(4) : host;
+            } catch (Exception ignored) {
+                // falls through
+            }
         }
+        return kindName(it);
     }
 
-    private void restylePills() {
-        for (int i = 0; i < pills.getChildCount(); i++) {
-            TextView p = (TextView) pills.getChildAt(i);
-            styleCheck(p, (GradientDrawable) p.getBackground(), p.isFocused());
-        }
-    }
-
-    private void rebuild(boolean focusFirst) {
-        // Let go of the old pictures before building the new grid.
+    /** Rebuilds the list and selects the pick at [index], or the one before it if that was the last. */
+    private void rebuild(int index) {
         for (Item it : all) {
             it.loaded = false;
             it.image = null;
         }
-        grid.removeAllViews();
-        tiles.clear();
-        restylePills();
+        list.removeAllViews();
+        rows.clear();
+        selected = null;
+        heading.setText(all.isEmpty() ? "Picks" : "Picks  \u00B7  " + all.size());
 
-        List<Item> shown = new ArrayList<>();
-        for (Item it : all) if (filter.equals("all") || it.kind.equals(filter)) shown.add(it);
-
-        if (shown.isEmpty()) {
+        if (all.isEmpty()) {
+            stage.setVisibility(INVISIBLE);
             status.setVisibility(VISIBLE);
             status.setText(failed ? "Can't reach the server.\nPicks will appear when the TV is online."
-                    : "Nothing here yet.\nPictures, videos and links your people add will appear here.");
+                    : "Nothing new.\nPictures, videos and links your people share will appear here.");
             return;
         }
         status.setVisibility(GONE);
-
-        LinearLayout row = null;
-        for (int i = 0; i < shown.size(); i++) {
-            if (i % COLUMNS == 0) {
-                row = new LinearLayout(getContext());
-                row.setClipChildren(false);
-                grid.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            }
-            View tile = tile(shown.get(i));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(u(TILE_W), u(TILE_H));
-            lp.rightMargin = (i % COLUMNS) < COLUMNS - 1 ? u(GAP) : 0;
-            lp.bottomMargin = u(GAP);
-            row.addView(tile, lp);
-            tiles.add(tile);
+        stage.setVisibility(VISIBLE);
+        for (Item it : all) {
+            View row = row(it);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, u(ROW_H));
+            lp.bottomMargin = u(8);
+            list.addView(row, lp);
+            rows.add(row);
         }
         scroll.scrollTo(0, 0);
         post(this::loadVisible);
-        if (focusFirst && !tiles.isEmpty()) tiles.get(0).requestFocus();
+        int at = Math.min(index, rows.size() - 1);
+        rows.get(at).requestFocus();
     }
 
-    private View tile(Item it) {
-        FrameLayout tile = new FrameLayout(getContext());
-        tile.setFocusable(true);
-        tile.setClickable(true);
-        tile.setTag(it);
-        tile.setBackgroundColor(0xFF1C1C1E);
-        tile.setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View v, Outline outline) {
-                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), u(12));
-            }
+    private View row(final Item it) {
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(u(9), u(7), u(14), u(7));
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setTag(it);
+        final GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x00FFFFFF, 0x00FFFFFF});
+        bg.setCornerRadius(u(16));
+        row.setBackground(bg);
+
+        ImageView thumb = new ImageView(getContext());
+        thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        thumb.setBackgroundColor(0xFF1C1C1E);
+        thumb.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), u(8)); }
         });
-        tile.setClipToOutline(true);
+        thumb.setClipToOutline(true);
+        it.image = thumb;
+        row.addView(thumb, new LinearLayout.LayoutParams(u(72), u(40)));
 
-        ImageView image = new ImageView(getContext());
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        it.image = image;
-        tile.addView(image, new LayoutParams(-1, -1));
+        LinearLayout words = new LinearLayout(getContext());
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView name = label(titleOf(it), 14, Color.WHITE, bold);
+        name.setSingleLine();
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        words.addView(name);
+        words.addView(label(kindName(it), 11, 0x99FFFFFF, regular));
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
+        wp.leftMargin = u(12);
+        row.addView(words, wp);
 
-        // A mark for what it is, and the title for videos and links.
-        String mark = it.kind.equals("video") ? "\u25B6" : it.kind.equals("url") ? "LINK" : "";
-        if (!mark.isEmpty()) {
-            TextView m = label(mark, 11, Color.WHITE, bold);
-            m.setGravity(Gravity.CENTER);
-            m.setPadding(u(9), u(3), u(9), u(3));
-            GradientDrawable mb = new GradientDrawable();
-            mb.setColor(0x99000000);
-            mb.setCornerRadius(u(20));
-            m.setBackground(mb);
-            LayoutParams mp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
-            mp.setMargins(u(8), u(8), 0, 0);
-            tile.addView(m, mp);
-        }
-        if (!it.title.isEmpty() && !it.kind.equals("pic")) {
-            TextView t = label(it.title, 11, Color.WHITE, regular);
-            t.setSingleLine();
-            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.setPadding(u(9), u(16), u(9), u(6));
-            t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xB3000000}));
-            tile.addView(t, new LayoutParams(-1, -2, Gravity.BOTTOM));
-        }
-
-        final GradientDrawable rim = new GradientDrawable();
-        rim.setColor(Color.TRANSPARENT);
-        rim.setCornerRadius(u(12));
-        rim.setStroke(Math.max(2, u(2)), 0xFFFFFFFF);
-        tile.setOnFocusChangeListener((v, focused) -> {
-            v.setForeground(focused ? rim : null);
-            v.setElevation(focused ? u(8) : 0);
-            v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.08f : 1f).setDuration(260)
+        row.setOnFocusChangeListener((v, focused) -> {
+            if (focused) {
+                bg.setColors(new int[]{0x4DFFFFFF, 0x1FFFFFFF});
+                bg.setStroke(Math.max(1, u(1)), 0x80FFFFFF);
+                select(it);
+            } else {
+                bg.setColors(new int[]{0x00FFFFFF, 0x00FFFFFF});
+                bg.setStroke(0, 0);
+            }
+            v.animate().scaleX(focused ? 1.03f : 1f).scaleY(focused ? 1.03f : 1f).setDuration(260)
                     .setInterpolator(new OvershootInterpolator(1.4f)).start();
         });
-        tile.setOnClickListener(v -> open(it));
-        return tile;
+        row.setOnClickListener(v -> open(it));
+        return row;
     }
 
-    // ---- pictures in the grid: only the rows near the screen are loaded --------------------------
+    /** Shows the selected pick large, with a soft crossfade. */
+    private void select(final Item it) {
+        if (it == selected) return;
+        selected = it;
+        final int mine = ++previewGeneration;
+        previewTitle.setText(titleOf(it));
+        previewKind.setText(kindName(it) + "  \u00B7  Press OK to open");
+        previewMark.setText(it.kind.equals("video") ? "\u25B6" : it.kind.equals("url") ? "LINK" : "");
+        previewMark.setVisibility(it.kind.equals("pic") ? GONE : VISIBLE);
+        previewImage.animate().alpha(0f).setDuration(140).start();
+        final String source = it.kind.equals("pic") ? mediaUrl(it.path) : it.thumb;
+        if (source == null) return;
+        pool.execute(() -> {
+            Bitmap b = null;
+            try {
+                b = decode(cached(it.id + (it.kind.equals("pic") ? "" : "_t"), source,
+                        it.kind.equals("pic") ? MAX_PIC_BYTES : MAX_THUMB_BYTES), 960, Bitmap.Config.RGB_565);
+            } catch (Exception ignored) {
+                // No picture for this one: the dark box stays.
+            }
+            final Bitmap shown = b;
+            post(() -> {
+                if (mine != previewGeneration) return;
+                previewImage.setImageBitmap(shown);
+                previewImage.animate().alpha(1f).setDuration(320).start();
+            });
+        });
+    }
+
+    // ---- small pictures in the list: only the rows near the screen are loaded ---------------------
 
     private void loadVisible() {
         int top = scroll.getScrollY();
         int bottom = top + scroll.getHeight();
-        int margin = u(TILE_H + GAP);
-        for (View tile : tiles) {
-            Item it = (Item) tile.getTag();
-            View row = (View) tile.getParent();
-            int y = row.getTop() + scroll.getPaddingTop();
-            boolean near = y + row.getHeight() > top - margin && y < bottom + margin;
+        int margin = u(ROW_H * 2);
+        for (View row : rows) {
+            Item it = (Item) row.getTag();
+            boolean near = row.getBottom() > top - margin && row.getTop() < bottom + margin;
             if (near && !it.loaded) {
                 it.loaded = true;
                 loadThumb(it);
             } else if (!near && it.loaded) {
                 it.loaded = false;
-                it.image.setImageDrawable(null);
+                if (it.image != null) it.image.setImageDrawable(null);
             }
         }
     }
@@ -419,7 +467,7 @@ final class PicksPage extends FrameLayout {
             try {
                 File f = cached(it.id + (it.kind.equals("pic") ? "" : "_t"), source,
                         it.kind.equals("pic") ? MAX_PIC_BYTES : MAX_THUMB_BYTES);
-                b = decode(f, 320, Bitmap.Config.RGB_565);
+                b = decode(f, 240, Bitmap.Config.RGB_565);
             } catch (Exception ignored) {
                 // No picture for this one: the dark tile stays.
             }
@@ -445,6 +493,7 @@ final class PicksPage extends FrameLayout {
                     Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(it.url));
                     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                     getContext().startActivity(i);
+                    markSeen(it);
                 } catch (ActivityNotFoundException e) {
                     Toast.makeText(getContext(), "No app on this TV can open that link", Toast.LENGTH_LONG).show();
                 }
@@ -464,6 +513,10 @@ final class PicksPage extends FrameLayout {
         v.setScaleType(ImageView.ScaleType.FIT_CENTER);
         v.setBackgroundColor(Color.BLACK);
         d.setContentView(v);
+        final boolean[] viewed = {false};
+        d.setOnDismissListener(x -> {
+            if (viewed[0]) markSeen(it);
+        });
         d.show();
         pool.execute(() -> {
             Bitmap b = null;
@@ -475,8 +528,10 @@ final class PicksPage extends FrameLayout {
             final Bitmap shown = b;
             post(() -> {
                 if (!d.isShowing()) return;
-                if (shown != null) v.setImageBitmap(shown);
-                else {
+                if (shown != null) {
+                    viewed[0] = true;
+                    v.setImageBitmap(shown);
+                } else {
                     d.dismiss();
                     Toast.makeText(getContext(), "Could not load this picture", Toast.LENGTH_LONG).show();
                 }
@@ -501,8 +556,10 @@ final class PicksPage extends FrameLayout {
         root.addView(note, new LayoutParams(-2, -2, Gravity.CENTER));
         d.setContentView(root);
 
+        final boolean[] started = {false};
         final Runnable hide = () -> note.setVisibility(GONE);
         video.setOnPreparedListener(mp -> {
+            started[0] = true;
             note.setVisibility(GONE);
             video.start();
         });
@@ -512,7 +569,10 @@ final class PicksPage extends FrameLayout {
             return true;
         });
         video.setOnCompletionListener(mp -> d.dismiss());
-        d.setOnDismissListener(x -> video.stopPlayback());
+        d.setOnDismissListener(x -> {
+            video.stopPlayback();
+            if (started[0]) markSeen(it);   // finished, or closed after starting
+        });
         d.setOnKeyListener((dialog, key, e) -> {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
             String text = null;
@@ -550,7 +610,6 @@ final class PicksPage extends FrameLayout {
         d.show();
         video.setVideoURI(Uri.parse(mediaUrl(it.path)));
     }
-
     // ---- network and files ------------------------------------------------------------------------
 
     private HttpURLConnection open(String address) throws Exception {
