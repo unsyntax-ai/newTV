@@ -51,6 +51,8 @@ final class PhotoFrame extends FrameLayout {
     private static final int ZONES = 3;
     private static final int BOX_W = 250;   // largest frame, in layout units
     private static final int BOX_H = 290;
+    private static final int LANDSCAPE_W = 380;   // landscape photos may be wider
+    private static final int LANDSCAPE_H = 260;
     private static final long STEP_MS = 10_000;   // the next photo appears as the previous one starts turning black and white
     private static final long LIFE_MS = 15_000;   // 1 s fade in, 9 s full colour, 3 s to black and white, 2 s fade out
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
@@ -188,13 +190,18 @@ final class PhotoFrame extends FrameLayout {
         Bitmap bitmap = bitmaps.get(turn % bitmaps.size());
         turn++;
 
-        // The frame takes the photo's own shape, as large as the box allows.
+        // The frame takes the photo's own shape. Landscape photos get a bigger box than portrait ones.
         float ratio = bitmap.getWidth() / (float) bitmap.getHeight();
-        float w = Math.min(BOX_W, BOX_H * ratio);
+        float w = ratio > 1.05f ? Math.min(LANDSCAPE_W, LANDSCAPE_H * ratio) : Math.min(BOX_W, BOX_H * ratio);
         float h = w / ratio;
         float zoneW = WALL_W / (float) ZONES;
-        float x = zone * zoneW + random.nextFloat() * Math.max(0f, zoneW - w);
-        float y = random.nextFloat() * Math.max(0f, WALL_H - h);
+        float x, y = random.nextFloat() * Math.max(0f, WALL_H - h);
+        if (w <= zoneW) {
+            x = zone * zoneW + random.nextFloat() * (zoneW - w);
+        } else {   // wider than its zone: centre on the zone with a little drift, and stay on the wall
+            float centre = zone * zoneW + zoneW / 2f + (random.nextFloat() - 0.5f) * 60f;
+            x = Math.max(0f, Math.min(WALL_W - w, centre - w / 2f));
+        }
 
         final FrameLayout frame = frames[zone];
         if (lives[zone] != null) lives[zone].cancel();
@@ -219,7 +226,11 @@ final class PhotoFrame extends FrameLayout {
 
         final ImageView image = images[zone];
         android.animation.ValueAnimator life = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        life.setDuration(LIFE_MS);
+        // The TV may run animations slower or faster (Developer options). Undo that so the timing
+        // here is real seconds.
+        float animScale = android.provider.Settings.Global.getFloat(getContext().getContentResolver(),
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        life.setDuration(animScale > 0f ? Math.round(LIFE_MS / animScale) : LIFE_MS);
         life.setInterpolator(new LinearInterpolator());
         life.addUpdateListener(v -> {
             float p = (float) v.getAnimatedValue();
