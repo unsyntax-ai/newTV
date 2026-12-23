@@ -46,13 +46,12 @@ import java.util.Set;
  * as empty glass. The TV only downloads: it never uploads anything.
  */
 final class PhotoFrame extends FrameLayout {
-    static final int WALL_W = 520;
+    static final int WALL_W = 848;
     static final int WALL_H = 314;
     // x, y, width, height of each frame, in layout units.
     private static final int[][] SLOTS = {
-            {0, 20, 110, 140}, {0, 172, 110, 110}, {122, 0, 150, 100}, {122, 112, 150, 170},
-            {284, 30, 120, 90}, {284, 132, 120, 150}, {416, 0, 104, 130}, {416, 142, 104, 80},
-            {416, 234, 104, 80}};
+            {0, 30, 88, 170}, {95, 0, 88, 120}, {190, 110, 88, 190}, {285, 20, 88, 140}, {380, 90, 88, 200},
+            {475, 0, 88, 160}, {570, 120, 88, 170}, {665, 40, 88, 130}, {760, 70, 88, 190}};
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
@@ -65,6 +64,12 @@ final class PhotoFrame extends FrameLayout {
     private final float unit;
     private final String baseUrl;
     private final String anonKey;
+    private static final long TURN_MS = 3_000;   // one photo in colour at a time
+    private static final long TINT_MS = 900;     // how long the change of colour takes
+    private final float[] colour = new float[MAX_PHOTOS];
+    private int shownCount;
+    private int active = -1;
+    private final Runnable turn = this::nextColour;
     private long loadedAt;
     private boolean loading;
     private final Runnable reload = this::load;
@@ -122,7 +127,9 @@ final class PhotoFrame extends FrameLayout {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         removeCallbacks(reload);
+        removeCallbacks(turn);
         if (!hasFocus) return;
+        if (shownCount > 0) postDelayed(turn, TURN_MS);
         if (remote() || getContext().checkSelfPermission(LOCAL_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             hint.setText("");
             if (System.currentTimeMillis() - loadedAt > 60_000L) post(reload);
@@ -140,6 +147,7 @@ final class PhotoFrame extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(reload);
+        removeCallbacks(turn);
         super.onDetachedFromWindow();
     }
 
@@ -185,6 +193,9 @@ final class PhotoFrame extends FrameLayout {
 
     /** Puts the photos into the frames, each fading in a beat after the one before. */
     private void show(List<Bitmap> bitmaps) {
+        removeCallbacks(turn);
+        shownCount = bitmaps.size();
+        active = -1;
         for (int i = 0; i < MAX_PHOTOS; i++) {
             final ImageView image = photos[i];
             if (breathe[i] != null) { breathe[i].cancel(); breathe[i] = null; }
@@ -193,6 +204,7 @@ final class PhotoFrame extends FrameLayout {
                 continue;
             }
             image.setImageBitmap(bitmaps.get(i));
+            setColour(i, 0f);
             image.setScaleX(1f);
             image.setScaleY(1f);
             image.setAlpha(0f);
@@ -208,6 +220,32 @@ final class PhotoFrame extends FrameLayout {
             b.start();
             breathe[i] = b;
         }
+        if (shownCount > 0) postDelayed(turn, 1_400);
+    }
+
+    private void setColour(int i, float amount) {
+        colour[i] = amount;
+        android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+        m.setSaturation(amount);
+        photos[i].setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+    }
+
+    /** Every 3 seconds the colour moves to the next photo; the one before fades back to black and white. */
+    private void nextColour() {
+        if (shownCount == 0) return;
+        final int from = active;
+        final int to = (active + 1) % shownCount;
+        active = to;
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(TINT_MS);
+        a.setInterpolator(new AccelerateDecelerateInterpolator());
+        a.addUpdateListener(v -> {
+            float t = (float) v.getAnimatedValue();
+            setColour(to, t);
+            if (from >= 0 && from != to) setColour(from, 1f - t);
+        });
+        a.start();
+        postDelayed(turn, TURN_MS);
     }
 
     // ---- photos from the admin panel -------------------------------------------------------------
