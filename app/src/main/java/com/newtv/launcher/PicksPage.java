@@ -691,7 +691,11 @@ final class PicksPage extends FrameLayout {
         }
         File[] files = cacheDir().listFiles();
         if (files == null) return;
-        for (File f : files) if (!keep.contains(f.getName())) f.delete();
+        for (File f : files) {
+            String n = f.getName();
+            if (n.endsWith(".part")) continue;   // a download in progress
+            if (!keep.contains(n)) f.delete();
+        }
     }
 
     private Bitmap decode(File f, int maxSide, Bitmap.Config config) {
