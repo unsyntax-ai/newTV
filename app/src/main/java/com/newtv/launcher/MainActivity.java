@@ -208,18 +208,11 @@ public class MainActivity extends Activity {
         bp.bottomMargin = u(44 + 9);
         canvas.addView(buttons, bp);
 
-        // The photo frame, top right of the canvas.
-        PhotoFrame frame = new PhotoFrame(this, unit, regular);
-        frame.setOutlineProvider(rounded(20));
-        frame.setClipToOutline(true);
-        GradientDrawable rim = new GradientDrawable();
-        rim.setColor(Color.TRANSPARENT);
-        rim.setCornerRadius(u(20));
-        rim.setStroke(Math.max(1, u(1)), 0x33FFFFFF);
-        frame.setForeground(rim);
-        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(400), u(225), Gravity.TOP | Gravity.END);
+        // The photo wall: nine small frames, top right of the canvas.
+        PhotoFrame wall = new PhotoFrame(this, unit, regular);
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(PhotoFrame.WALL_W), u(PhotoFrame.WALL_H), Gravity.TOP | Gravity.END);
         fp.topMargin = u(10);
-        canvas.addView(frame, fp);
+        canvas.addView(wall, fp);
 
         content = home;
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));

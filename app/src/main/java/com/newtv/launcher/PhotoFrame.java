@@ -10,14 +10,17 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.animation.LinearInterpolator;
+import android.view.ViewOutlineProvider;
+import android.view.animation.AccelerateDecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -37,30 +40,34 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Photo frame. The photos come from the admin panel (Supabase) when it is set up in
- * res/values/supabase.xml, otherwise from the TV or a USB drive. One photo every 9 seconds, each
- * fading in while it drifts and slowly zooms. The TV only downloads: it never uploads anything.
+ * Photo wall: up to nine small frames scattered like a gallery wall. The photos come from the admin
+ * panel (Supabase) when it is set up in res/values/supabase.xml, otherwise from the TV or a USB
+ * drive. Each frame fades in on its own beat and then breathes slowly. Frames without a photo stay
+ * as empty glass. The TV only downloads: it never uploads anything.
  */
 final class PhotoFrame extends FrameLayout {
+    static final int WALL_W = 520;
+    static final int WALL_H = 314;
+    // x, y, width, height of each frame, in layout units.
+    private static final int[][] SLOTS = {
+            {0, 20, 110, 140}, {0, 172, 110, 110}, {122, 0, 150, 100}, {122, 112, 150, 170},
+            {284, 30, 120, 90}, {284, 132, 120, 150}, {416, 0, 104, 130}, {416, 142, 104, 80},
+            {416, 234, 104, 80}};
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
-    private static final long INTERVAL_MS = 9_000;
-    private static final long FADE_MS = 1_400;
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
-    private static final int MAX_PHOTOS = 9;   // the admin sets up to 9 canvas photos
+    private static final int MAX_PHOTOS = 9;               // the admin sets up to 9 canvas photos
 
-    private final ImageView[] layers = new ImageView[2];
-    private final ObjectAnimator[] drift = new ObjectAnimator[2];
+    private final ImageView[] photos = new ImageView[MAX_PHOTOS];
+    private final View[] slots = new View[MAX_PHOTOS];
+    private final ObjectAnimator[] breathe = new ObjectAnimator[MAX_PHOTOS];
     private final TextView hint;
     private final float unit;
     private final String baseUrl;
     private final String anonKey;
-    private int front;
-    private int next;
-
-    private List<String> remotePaths = new ArrayList<>();
-    private long listedAt;
-    private final Runnable advance = this::showNext;
+    private long loadedAt;
+    private boolean loading;
+    private final Runnable reload = this::load;
 
     PhotoFrame(Context context, float unit, Typeface face) {
         super(context);
@@ -68,12 +75,34 @@ final class PhotoFrame extends FrameLayout {
         String url = context.getString(R.string.supabase_url).trim();
         this.baseUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         this.anonKey = context.getString(R.string.supabase_anon_key).trim();
-        setBackgroundColor(0xFF141416);
-        for (int i = 0; i < 2; i++) {
-            layers[i] = new ImageView(context);
-            layers[i].setScaleType(ImageView.ScaleType.CENTER_CROP);
-            layers[i].setAlpha(0f);
-            addView(layers[i], new LayoutParams(-1, -1));
+        final float radius = 14 * unit;
+        for (int i = 0; i < MAX_PHOTOS; i++) {
+            FrameLayout slot = new FrameLayout(context);
+            GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{0x26FFFFFF, 0x0AFFFFFF});
+            glass.setCornerRadius(radius);
+            glass.setStroke(Math.max(1, (int) unit), 0x40FFFFFF);
+            slot.setBackground(glass);
+            slot.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
+            });
+            slot.setClipToOutline(true);
+            ImageView image = new ImageView(context);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setAlpha(0f);
+            slot.addView(image, new LayoutParams(-1, -1));
+            GradientDrawable rim = new GradientDrawable();
+            rim.setColor(0);
+            rim.setCornerRadius(radius);
+            rim.setStroke(Math.max(1, (int) unit), 0x33FFFFFF);
+            slot.setForeground(rim);
+            int[] s = SLOTS[i];
+            LayoutParams lp = new LayoutParams((int) (s[2] * unit), (int) (s[3] * unit), Gravity.TOP | Gravity.START);
+            lp.leftMargin = (int) (s[0] * unit);
+            lp.topMargin = (int) (s[1] * unit);
+            addView(slot, lp);
+            photos[i] = image;
+            slots[i] = slot;
         }
         hint = new TextView(context);
         hint.setTextColor(0x99FFFFFF);
@@ -92,14 +121,11 @@ final class PhotoFrame extends FrameLayout {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        removeCallbacks(advance);
+        removeCallbacks(reload);
         if (!hasFocus) return;
-        if (remote()) {
-            post(advance);
-            return;
-        }
-        if (getContext().checkSelfPermission(LOCAL_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-            post(advance);
+        if (remote() || getContext().checkSelfPermission(LOCAL_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            hint.setText("");
+            if (System.currentTimeMillis() - loadedAt > 60_000L) post(reload);
             return;
         }
         hint.setText("Allow photos to show your pictures here");
@@ -113,52 +139,78 @@ final class PhotoFrame extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
-        removeCallbacks(advance);
+        removeCallbacks(reload);
         super.onDetachedFromWindow();
     }
 
-    private void showNext() {
-        removeCallbacks(advance);
-        postDelayed(advance, INTERVAL_MS);
+    private void load() {
+        if (loading) return;
+        loading = true;
+        removeCallbacks(reload);
+        postDelayed(reload, RELIST_MS);
         new Thread(() -> {
-            Bitmap bitmap = null;
+            List<Bitmap> found = new ArrayList<>();
             String message = null;
+            boolean failed = false;
             try {
                 if (remote()) {
-                    bitmap = nextRemote();
-                    if (bitmap == null) message = "No photos yet. Add some in the admin panel.";
+                    List<String> paths = fetchList();
+                    pruneCache(paths);
+                    for (String path : paths) {
+                        File file = new File(cacheDir(), path.replace('/', '_'));
+                        if (!file.exists()) download(baseUrl + "/storage/v1/object/public/media/" + Uri.encode(path, "/"), file);
+                        Bitmap b = decodeFile(file);
+                        if (b != null) found.add(b);
+                    }
+                    if (found.isEmpty()) message = "No photos yet. Add some in the admin panel.";
                 } else {
-                    bitmap = nextLocal();
-                    if (bitmap == null) message = "Plug in a USB drive with photos";
+                    found = localPhotos();
+                    if (found.isEmpty()) message = "Plug in a USB drive with photos";
                 }
             } catch (Exception ignored) {
-                // No connection or an unreadable photo: keep what is showing and try at the next turn.
+                failed = true;   // no connection: keep what is showing and try again later
             }
-            final Bitmap shown = bitmap;
+            final List<Bitmap> shown = found;
             final String text = message;
+            final boolean keep = failed && found.isEmpty();
             post(() -> {
-                if (shown != null) crossfadeTo(shown);
-                else if (text != null && layers[front].getAlpha() == 0f) hint.setText(text);
+                loading = false;
+                if (keep) return;
+                loadedAt = System.currentTimeMillis();
+                hint.setText(text == null ? "" : text);
+                show(shown);
             });
         }).start();
     }
 
-    // ---- photos from the admin panel -------------------------------------------------------------
-
-    private Bitmap nextRemote() throws Exception {
-        if (remotePaths.isEmpty() || System.currentTimeMillis() - listedAt > RELIST_MS) {
-            List<String> fresh = fetchList();
-            remotePaths = fresh;
-            listedAt = System.currentTimeMillis();
-            pruneCache(fresh);
+    /** Puts the photos into the frames, each fading in a beat after the one before. */
+    private void show(List<Bitmap> bitmaps) {
+        for (int i = 0; i < MAX_PHOTOS; i++) {
+            final ImageView image = photos[i];
+            if (breathe[i] != null) { breathe[i].cancel(); breathe[i] = null; }
+            if (i >= bitmaps.size()) {
+                image.animate().alpha(0f).setDuration(400).start();
+                continue;
+            }
+            image.setImageBitmap(bitmaps.get(i));
+            image.setScaleX(1f);
+            image.setScaleY(1f);
+            image.setAlpha(0f);
+            image.animate().alpha(1f).setStartDelay(i * 160L).setDuration(900).start();
+            ObjectAnimator b = ObjectAnimator.ofPropertyValuesHolder(image,
+                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.09f),
+                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.09f));
+            b.setDuration(9_000 + (i % 3) * 2_500L);
+            b.setRepeatCount(ObjectAnimator.INFINITE);
+            b.setRepeatMode(ObjectAnimator.REVERSE);
+            b.setInterpolator(new AccelerateDecelerateInterpolator());
+            b.setStartDelay(i * 700L);
+            b.start();
+            breathe[i] = b;
         }
-        if (remotePaths.isEmpty()) return null;
-        String path = remotePaths.get(next++ % remotePaths.size());
-        File file = new File(cacheDir(), path.replace('/', '_'));
-        if (!file.exists()) download(baseUrl + "/storage/v1/object/public/media/" + Uri.encode(path, "/"), file);
-        return decodeFile(file);
     }
 
+    // ---- photos from the admin panel -------------------------------------------------------------
     private List<String> fetchList() throws Exception {
         HttpURLConnection c = open(baseUrl + "/rest/v1/items?select=path&kind=eq.canvas&order=created_at.desc&limit=" + MAX_PHOTOS);
         try {
@@ -233,31 +285,34 @@ final class PhotoFrame extends FrameLayout {
 
     // ---- photos from the TV or a USB drive ----------------------------------------------------
 
-    private Bitmap nextLocal() throws Exception {
-        if (getContext().checkSelfPermission(LOCAL_PERMISSION) != PackageManager.PERMISSION_GRANTED) return null;
+    private List<Bitmap> localPhotos() throws Exception {
+        List<Bitmap> out = new ArrayList<>();
+        if (getContext().checkSelfPermission(LOCAL_PERMISSION) != PackageManager.PERMISSION_GRANTED) return out;
         List<Long> ids = new ArrayList<>();
         try (Cursor c = getContext().getContentResolver().query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 new String[]{MediaStore.Images.Media._ID}, null, null,
                 MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-            while (c != null && c.moveToNext() && ids.size() < 200) ids.add(c.getLong(0));
+            while (c != null && c.moveToNext() && ids.size() < MAX_PHOTOS) ids.add(c.getLong(0));
         }
-        if (ids.isEmpty()) return null;
-        Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ids.get(next++ % ids.size()));
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-            BitmapFactory.decodeStream(in, null, options);
+        for (long id : ids) {
+            Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(in, null, options);
+            }
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = sampleFor(options);
+            try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
+                Bitmap b = BitmapFactory.decodeStream(in, null, options);
+                if (b != null) out.add(b);
+            }
         }
-        options.inJustDecodeBounds = false;
-        options.inSampleSize = sampleFor(options);
-        try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-            return BitmapFactory.decodeStream(in, null, options);
-        }
+        return out;
     }
 
-    // ---- showing a photo ------------------------------------------------------------------------
-
+    // ---- decoding -------------------------------------------------------------------------------
     private Bitmap decodeFile(File file) {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
@@ -272,33 +327,7 @@ final class PhotoFrame extends FrameLayout {
     // Downsample so a large photo cannot exhaust the TV's memory.
     private static int sampleFor(BitmapFactory.Options options) {
         int sample = 1;
-        while (options.outWidth / sample > 900 || options.outHeight / sample > 900) sample *= 2;
+        while (options.outWidth / sample > 640 || options.outHeight / sample > 640) sample *= 2;
         return sample;
-    }
-
-    private void crossfadeTo(Bitmap bitmap) {
-        hint.setVisibility(GONE);
-        final int inIndex = 1 - front;
-        ImageView in = layers[inIndex];
-        ImageView out = layers[front];
-        front = inIndex;
-
-        in.setImageBitmap(bitmap);
-        if (drift[inIndex] != null) drift[inIndex].cancel();
-        in.setScaleX(1f);
-        in.setScaleY(1f);
-        in.setTranslationX(0f);
-        in.setAlpha(0f);
-        in.animate().alpha(1f).setDuration(FADE_MS).start();
-        // A slow drift and zoom for the whole time the photo is on screen.
-        ObjectAnimator move = ObjectAnimator.ofPropertyValuesHolder(in,
-                PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.14f),
-                PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.14f),
-                PropertyValuesHolder.ofFloat(View.TRANSLATION_X, 0f, -14f * unit));
-        move.setDuration(INTERVAL_MS + FADE_MS + 600);
-        move.setInterpolator(new LinearInterpolator());
-        move.start();
-        drift[inIndex] = move;
-        out.animate().alpha(0f).setDuration(FADE_MS).start();
     }
 }
