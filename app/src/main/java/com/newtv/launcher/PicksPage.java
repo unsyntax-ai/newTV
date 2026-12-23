@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.widget.SeekBar;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -98,6 +100,8 @@ final class PicksPage extends FrameLayout {
     private int drawGeneration;
     private Person open;          // the person whose page is showing, or null on the landing page
     private String tab = "pic";
+    private final List<TextView> tabPills = new ArrayList<>();
+    private String lastSignature = "";
 
     PicksPage(Context context, float unit, Typeface regular, Typeface bold) {
         super(context);
@@ -109,6 +113,7 @@ final class PicksPage extends FrameLayout {
         this.baseUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         this.anonKey = context.getString(R.string.supabase_anon_key).trim();
 
+        setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF15151C, 0xFF050507}));
         LinearLayout page = new LinearLayout(context);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(u(56), u(28), u(56), 0);
@@ -123,16 +128,19 @@ final class PicksPage extends FrameLayout {
         landingScroll.setVerticalScrollBarEnabled(false);
         landingScroll.setClipChildren(false);
         landingScroll.setClipToPadding(false);
-        landingScroll.setPadding(u(8), u(6), u(8), u(48));
+        landingScroll.setPadding(u(16), u(10), u(16), u(48));
         landingScroll.addView(landing);
         page.addView(landingScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         personView = new LinearLayout(context);
         personView.setOrientation(LinearLayout.VERTICAL);
         personView.setClipChildren(false);
+        personView.setClipToPadding(false);
         tabs = new LinearLayout(context);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setPadding(u(8), u(16), u(8), u(8));
+        tabs.setClipChildren(false);
+        tabs.setClipToPadding(false);
+        tabs.setPadding(u(16), u(20), u(16), u(14));
         personView.addView(tabs);
         personGrid = new LinearLayout(context);
         personGrid.setOrientation(LinearLayout.VERTICAL);
@@ -141,7 +149,7 @@ final class PicksPage extends FrameLayout {
         personScroll.setVerticalScrollBarEnabled(false);
         personScroll.setClipChildren(false);
         personScroll.setClipToPadding(false);
-        personScroll.setPadding(u(8), u(10), u(8), u(48));
+        personScroll.setPadding(u(16), u(10), u(16), u(48));
         personScroll.addView(personGrid);
         personView.addView(personScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         personView.setVisibility(GONE);
@@ -176,6 +184,10 @@ final class PicksPage extends FrameLayout {
     /** Called each time Picks opens. */
     void refresh() {
         final int mine = ++generation;
+        if (open != null) {          // opening Picks always starts on the landing page
+            open = null;
+            drawLanding();
+        }
         if (!remote()) {
             status.setText("Picks is not connected yet.");
             return;
@@ -208,8 +220,11 @@ final class PicksPage extends FrameLayout {
                         }
                     }
                 }
-                open = null;
-                drawLanding();
+                String signature = signature();
+                boolean same = !failed && signature.equals(lastSignature) && landing.getChildCount() > 0;
+                lastSignature = signature;
+                // Draw again only when something changed, so a refresh never moves the selection.
+                if (!same && open == null) drawLanding();
                 if (!failed) pool.execute(this::pruneCache);
             });
         });
@@ -308,6 +323,13 @@ final class PicksPage extends FrameLayout {
         return baseUrl + "/storage/v1/object/public/media/" + Uri.encode(path, "/");
     }
 
+    private String signature() {
+        StringBuilder sb = new StringBuilder();
+        for (Person p : people) sb.append(p.id).append(p.name).append(p.avatar).append(p.latest).append(';');
+        for (Item it : all) sb.append(it.id).append(it.title).append(it.thumb).append(';');
+        return sb.toString();
+    }
+
     // ---- the landing page --------------------------------------------------------------------------
 
     private boolean unseen(Person p) {
@@ -343,7 +365,7 @@ final class PicksPage extends FrameLayout {
             hs.setHorizontalScrollBarEnabled(false);
             hs.setClipChildren(false);
             hs.setClipToPadding(false);
-            hs.setPadding(u(4), u(14), u(4), u(6));
+            hs.setPadding(u(12), u(16), u(12), u(10));
             LinearLayout faces = new LinearLayout(getContext());
             faces.setClipChildren(false);
             hs.addView(faces);
@@ -426,6 +448,8 @@ final class PicksPage extends FrameLayout {
             }
         }
         landingScroll.scrollTo(0, 0);
+        landing.setAlpha(0f);
+        landing.animate().alpha(1f).setDuration(320).start();
         loadCells(shown, mine, 320);
         loadCells(links, mine, 480);
         if (!people.isEmpty()) people.get(0).cell.requestFocus();
@@ -635,8 +659,12 @@ final class PicksPage extends FrameLayout {
         p.dot.setVisibility(GONE);
         landingScroll.setVisibility(GONE);
         personView.setVisibility(VISIBLE);
+        personView.setAlpha(0f);
+        personView.animate().alpha(1f).setDuration(260).start();
         heading.setText(p.name);
-        drawTabs(true);
+        buildTabs();
+        drawPersonGrid();
+        tabPills.get(0).requestFocus();
     }
 
     private int count(Person p, String kind) {
@@ -645,45 +673,50 @@ final class PicksPage extends FrameLayout {
         return n;
     }
 
-    private void drawTabs(boolean focusTab) {
+    private void buildTabs() {
         tabs.removeAllViews();
+        tabPills.clear();
         String[][] defs = {{"pic", "Photos"}, {"video", "Videos"}};
         for (String[] d : defs) {
             final String id = d[0];
             final TextView pill = label(d[1] + "  \u00B7  " + count(open, id), 15, Color.WHITE, bold);
             pill.setGravity(Gravity.CENTER);
-            pill.setPadding(u(24), u(10), u(24), u(10));
+            pill.setPadding(u(26), u(11), u(26), u(11));
             pill.setFocusable(true);
             pill.setClickable(true);
+            pill.setTag(id);
             final GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x38FFFFFF, 0x10FFFFFF});
             bg.setCornerRadius(u(40));
             pill.setBackground(bg);
-            styleTab(pill, bg, id.equals(tab), false);
             pill.setOnFocusChangeListener((v, focused) -> {
-                styleTab(pill, bg, id.equals(tab), focused);
                 v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(280)
                         .setInterpolator(new OvershootInterpolator(2f)).start();
                 if (focused && !id.equals(tab)) {
                     tab = id;
-                    drawTabs(false);
                     drawPersonGrid();
-                    // keep focus on the tab just chosen
-                    View again = tabs.getChildAt(id.equals("pic") ? 0 : 1);
-                    if (again != null) again.requestFocus();
                 }
+                refreshTabs();
             });
             pill.setOnClickListener(v -> {
-                tab = id;
-                drawPersonGrid();
+                if (!id.equals(tab)) {
+                    tab = id;
+                    drawPersonGrid();
+                }
+                refreshTabs();
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.rightMargin = u(12);
+            lp.rightMargin = u(14);
             tabs.addView(pill, lp);
+            tabPills.add(pill);
         }
-        drawPersonGrid();
-        if (focusTab) tabs.getChildAt(0).requestFocus();
+        refreshTabs();
     }
 
+    private void refreshTabs() {
+        for (TextView pill : tabPills) {
+            styleTab(pill, (GradientDrawable) pill.getBackground(), pill.getTag().equals(tab), pill.isFocused());
+        }
+    }
     private void styleTab(TextView pill, GradientDrawable bg, boolean chosen, boolean focused) {
         if (focused) {
             bg.setColors(new int[]{0xFFFFFFFF, 0xE6E4E6EE});
@@ -770,10 +803,41 @@ final class PicksPage extends FrameLayout {
         return d;
     }
 
+    private static String clock(int ms) {
+        int s = Math.max(0, ms / 1000);
+        return (s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60);
+    }
+
+    private TextView control(String text) {
+        final TextView b = label(text, 15, Color.WHITE, bold);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(u(26), u(11), u(26), u(11));
+        b.setFocusable(true);
+        b.setClickable(true);
+        final GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x38FFFFFF, 0x10FFFFFF});
+        bg.setCornerRadius(u(40));
+        bg.setStroke(Math.max(1, u(1)), 0x40FFFFFF);
+        b.setBackground(bg);
+        b.setOnFocusChangeListener((v, focused) -> {
+            if (focused) {
+                bg.setColors(new int[]{0xFFFFFFFF, 0xE6E4E6EE});
+                b.setTextColor(Color.BLACK);
+            } else {
+                bg.setColors(new int[]{0x38FFFFFF, 0x10FFFFFF});
+                b.setTextColor(Color.WHITE);
+            }
+            v.animate().scaleX(focused ? 1.08f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(260)
+                    .setInterpolator(new OvershootInterpolator(2f)).start();
+        });
+        return b;
+    }
+
     /**
-     * Full screen. Left and Right go to the previous and next picture or video, OK pauses or plays a
-     * video, and a video that ends moves on to the next one. Back closes it and the tile of what
-     * you were last looking at is selected.
+     * Full screen. A picture: Left and Right go to the previous and next one. A video: a player with
+     * Previous, Play/Pause and Next buttons and a timeline you can drag (Up reaches the timeline, then
+     * Left and Right move it); it appears when you press a key and fades away by itself. A video that
+     * ends moves on to the next one. Back closes the viewer and the tile you were last looking at is
+     * selected.
      */
     private void showViewer(final List<Item> media, final int start) {
         final Dialog d = fullScreen();
@@ -798,20 +862,117 @@ final class PicksPage extends FrameLayout {
         LayoutParams cp = new LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         cp.setMargins(0, u(18), u(24), 0);
         root.addView(counter, cp);
+
+        // The player controls, for videos.
+        final LinearLayout controls = new LinearLayout(getContext());
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setClipChildren(false);
+        controls.setPadding(u(56), u(40), u(56), u(30));
+        controls.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0xE6000000}));
+        LinearLayout timeline = new LinearLayout(getContext());
+        timeline.setGravity(Gravity.CENTER_VERTICAL);
+        final SeekBar seek = new SeekBar(getContext());
+        seek.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
+        seek.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        seek.setProgressBackgroundTintList(ColorStateList.valueOf(0x55FFFFFF));
+        seek.setSplitTrack(false);
+        seek.setKeyProgressIncrement(10_000);   // each Left or Right press moves 10 seconds
+        seek.setOnFocusChangeListener((v, focused) -> v.animate().scaleY(focused ? 1.5f : 1f).setDuration(200).start());
+        timeline.addView(seek, new LinearLayout.LayoutParams(0, u(36), 1f));
+        final TextView time = label("0:00 / 0:00", 14, 0xE6FFFFFF, bold);
+        time.setPadding(u(16), 0, 0, 0);
+        timeline.addView(time);
+        controls.addView(timeline, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout buttons = new LinearLayout(getContext());
+        buttons.setGravity(Gravity.CENTER);
+        buttons.setClipChildren(false);
+        final TextView prevButton = control("Previous");
+        final TextView playButton = control("Pause");
+        final TextView nextButton = control("Next");
+        for (TextView b : new TextView[]{prevButton, playButton, nextButton}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin = u(8);
+            lp.rightMargin = u(8);
+            buttons.addView(b, lp);
+        }
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.topMargin = u(14);
+        controls.addView(buttons, bl);
+        root.addView(controls, new LayoutParams(-1, -2, Gravity.BOTTOM));
+        controls.setVisibility(GONE);
         d.setContentView(root);
 
         final int[] at = {start};
         final int[] token = {0};
         final Runnable hide = () -> note.setVisibility(GONE);
         final Runnable[] show = new Runnable[1];
-        final Runnable[] next = new Runnable[1];
+        final Runnable[] hideControls = new Runnable[1];
+        final Runnable[] tick = new Runnable[1];
+        final boolean[] dragging = {false};
+
+        hideControls[0] = () -> {
+            if (!video.isPlaying()) return;    // stays while paused
+            controls.animate().alpha(0f).setDuration(300).withEndAction(() -> {
+                if (controls.getAlpha() == 0f) controls.setVisibility(GONE);
+            }).start();
+        };
+        final Runnable showControls = () -> {
+            controls.removeCallbacks(hideControls[0]);
+            controls.setVisibility(VISIBLE);
+            controls.animate().alpha(1f).setDuration(200).start();
+            controls.postDelayed(hideControls[0], 4_500);
+        };
+        tick[0] = () -> {
+            if (!d.isShowing()) return;
+            if (video.getVisibility() == VISIBLE) {
+                int duration = video.getDuration();
+                if (duration > 0) {
+                    seek.setMax(duration);
+                    if (!dragging[0]) seek.setProgress(video.getCurrentPosition());
+                    time.setText(clock(video.getCurrentPosition()) + " / " + clock(duration));
+                }
+                playButton.setText(video.isPlaying() ? "Pause" : "Play");
+            }
+            controls.postDelayed(tick[0], 500);
+        };
+        final Runnable toggle = () -> {
+            if (video.isPlaying()) video.pause();
+            else video.start();
+            playButton.setText(video.isPlaying() ? "Pause" : "Play");
+            showControls.run();
+        };
+        final Runnable previous = () -> {
+            if (at[0] > 0) {
+                at[0]--;
+                show[0].run();
+            } else {
+                note.setText("That is the first one");
+                note.setVisibility(VISIBLE);
+                note.removeCallbacks(hide);
+                note.postDelayed(hide, 900);
+            }
+        };
+        final Runnable following = () -> {
+            if (at[0] < media.size() - 1) {
+                at[0]++;
+                show[0].run();
+            } else {
+                note.setText("That is the last one");
+                note.setVisibility(VISIBLE);
+                note.removeCallbacks(hide);
+                note.postDelayed(hide, 900);
+            }
+        };
+
         show[0] = () -> {
             final Item cur = media.get(at[0]);
             final int mine = ++token[0];
             counter.setText((at[0] + 1) + " / " + media.size());
             video.stopPlayback();
             note.removeCallbacks(hide);
+            controls.removeCallbacks(hideControls[0]);
             if (cur.kind.equals("pic")) {
+                controls.setVisibility(GONE);
                 video.setVisibility(GONE);
                 picture.setVisibility(VISIBLE);
                 picture.setImageDrawable(null);
@@ -828,100 +989,117 @@ final class PicksPage extends FrameLayout {
                     post(() -> {
                         if (mine != token[0] || !d.isShowing()) return;
                         note.setVisibility(GONE);
-                        if (shown != null) picture.setImageBitmap(shown);
-                        else Toast.makeText(getContext(), "Could not load this picture", Toast.LENGTH_LONG).show();
+                        if (shown != null) {
+                            picture.setAlpha(0f);
+                            picture.setImageBitmap(shown);
+                            picture.animate().alpha(1f).setDuration(280).start();
+                        } else {
+                            Toast.makeText(getContext(), "Could not load this picture", Toast.LENGTH_LONG).show();
+                        }
                     });
                 });
             } else {
                 picture.setVisibility(GONE);
                 video.setVisibility(VISIBLE);
+                seek.setProgress(0);
+                time.setText("0:00 / 0:00");
                 note.setText("Loading...");
                 note.setVisibility(VISIBLE);
                 video.setVideoURI(Uri.parse(mediaUrl(cur.path)));
             }
         };
-        next[0] = () -> {
-            if (at[0] < media.size() - 1) {
-                at[0]++;
-                show[0].run();
-            } else {
-                d.dismiss();
+
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                video.seekTo(progress);
+                time.setText(clock(progress) + " / " + clock(bar.getMax()));
+                showControls.run();
             }
-        };
+            @Override public void onStartTrackingTouch(SeekBar bar) { dragging[0] = true; }
+            @Override public void onStopTrackingTouch(SeekBar bar) { dragging[0] = false; }
+        });
+        playButton.setOnClickListener(v -> toggle.run());
+        prevButton.setOnClickListener(v -> previous.run());
+        nextButton.setOnClickListener(v -> following.run());
+
         video.setOnPreparedListener(mp -> {
             note.setVisibility(GONE);
             video.start();
+            playButton.setText("Pause");
+            showControls.run();
+            playButton.requestFocus();
         });
         video.setOnErrorListener((mp, what, extra) -> {
             note.setText("Could not play this video");
             note.setVisibility(VISIBLE);
             return true;
         });
-        video.setOnCompletionListener(mp -> next[0].run());
+        video.setOnCompletionListener(mp -> {
+            if (at[0] < media.size() - 1) {
+                at[0]++;
+                show[0].run();
+            } else {
+                d.dismiss();
+            }
+        });
         d.setOnDismissListener(x -> {
             video.stopPlayback();
             token[0]++;
+            controls.removeCallbacks(tick[0]);
+            controls.removeCallbacks(hideControls[0]);
             Item last = media.get(at[0]);
             if (last.image != null && last.image.getParent() instanceof View) ((View) last.image.getParent()).requestFocus();
         });
         d.setOnKeyListener((dialog, key, e) -> {
             if (e.getAction() != KeyEvent.ACTION_DOWN) return false;
-            String text = null;
+            if (key == KeyEvent.KEYCODE_BACK) return false;
             boolean isVideo = media.get(at[0]).kind.equals("video");
             switch (key) {
-                case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    if (at[0] < media.size() - 1) {
-                        at[0]++;
-                        show[0].run();
-                    } else {
-                        text = "That is the last one";
-                    }
-                    break;
-                case KeyEvent.KEYCODE_DPAD_LEFT:
-                    if (at[0] > 0) {
-                        at[0]--;
-                        show[0].run();
-                    } else {
-                        text = "That is the first one";
-                    }
-                    break;
-                case KeyEvent.KEYCODE_DPAD_CENTER:
-                case KeyEvent.KEYCODE_ENTER:
-                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                    if (!isVideo) return true;
-                    if (video.isPlaying()) {
-                        video.pause();
-                        text = "Paused";
-                    } else {
-                        video.start();
-                        text = "Playing";
-                    }
-                    break;
-                case KeyEvent.KEYCODE_MEDIA_REWIND:
-                    if (!isVideo) return true;
-                    video.seekTo(Math.max(0, video.getCurrentPosition() - 10_000));
-                    text = "-10 s";
-                    break;
-                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-                    if (!isVideo) return true;
-                    video.seekTo(Math.min(video.getDuration(), video.getCurrentPosition() + 10_000));
-                    text = "+10 s";
-                    break;
                 case KeyEvent.KEYCODE_MEDIA_NEXT:
-                    next[0].run();
+                    following.run();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                    previous.run();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                    if (isVideo) toggle.run();
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_REWIND:
+                    if (isVideo) {
+                        video.seekTo(Math.max(0, video.getCurrentPosition() - 10_000));
+                        showControls.run();
+                    }
+                    return true;
+                case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+                    if (isVideo) {
+                        video.seekTo(Math.min(video.getDuration(), video.getCurrentPosition() + 10_000));
+                        showControls.run();
+                    }
                     return true;
                 default:
-                    return false;   // Back and the rest behave as usual
+                    break;
             }
-            if (text != null) {
-                note.setText(text);
-                note.setVisibility(VISIBLE);
-                note.removeCallbacks(hide);
-                if (!text.equals("Paused")) note.postDelayed(hide, 900);
+            boolean arrow = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+                    || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER;
+            if (!arrow) return false;
+            if (!isVideo) {
+                if (key == KeyEvent.KEYCODE_DPAD_RIGHT) following.run();
+                else if (key == KeyEvent.KEYCODE_DPAD_LEFT) previous.run();
+                return true;
             }
-            return true;
+            // A video: the first key press only shows the controls; after that the arrows move around them.
+            if (controls.getVisibility() != VISIBLE || controls.getAlpha() < 0.5f) {
+                showControls.run();
+                playButton.requestFocus();
+                return true;
+            }
+            showControls.run();
+            return false;
         });
         d.show();
+        controls.post(tick[0]);
         show[0].run();
     }
     // ---- network and files ------------------------------------------------------------------------
