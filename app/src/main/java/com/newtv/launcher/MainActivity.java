@@ -76,8 +76,8 @@ public class MainActivity extends Activity {
     private static final int ICON_WIDE = 120;      // rectangle when selected; same height and corner radius
     private static final int ICON_RADIUS = 12;
     private static final int ICON_GAP = 16;
-    private static final float REST_SATURATION = 0.58f;   // resting apps are a little muted
-    private static final float REST_ICON_ALPHA = 0.62f;     // how much of the icon shows through the clear glass
+    private static final float REST_SATURATION = 0.88f;   // resting apps are a little muted
+    private static final float REST_ICON_ALPHA = 0.94f;     // how much of the icon shows through the clear glass
     private static final float SELECTED_SATURATION = 1.22f; // the selected app is richer than its artwork
 
     private static final int COLUMNS = 6;          // All apps grid: 6 columns of 16:9 tiles
@@ -85,10 +85,20 @@ public class MainActivity extends Activity {
     private static final int TILE_RADIUS = 12;
 
     private static final int WASH_RADIUS = 620;    // faint colour across the canvas
-    private static final int WASH_ALPHA = 0x3A;
+    private static final int WASH_ALPHA = 0x46;
     private static final int AURA_BLUR = 40;       // soft edge of the light behind the selected app
     private static final int AURA_GROW = 16;       // how far the light reaches past the tile
-    private static final int AURA_ALPHA = 0x66;
+    private static final int AURA_ALPHA = 0xB4;
+
+    // Helper apps from the TV maker. They stay installed but are not shown in All apps.
+    private static final java.util.Set<String> HIDDEN = new java.util.HashSet<>(Arrays.asList(
+            "com.apps.function.audiolink",  // Audio Connect
+            "com.apps.clear",                // Booster
+            "com.apps.ota",                  // System Upgrade
+            "com.apps.smartkey",             // SmartKey
+            "com.apps.smartmenu",            // SmartMenu
+            "com.apps.tvsettings",
+            "com.apps.channels"));            // Widgets (S-Channel)
 
     private static final class App {
         final String pkg;
@@ -206,7 +216,7 @@ public class MainActivity extends Activity {
         rim.setCornerRadius(u(20));
         rim.setStroke(Math.max(1, u(1)), 0x33FFFFFF);
         frame.setForeground(rim);
-        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(300), u(169), Gravity.TOP | Gravity.END);
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(400), u(225), Gravity.TOP | Gravity.END);
         fp.topMargin = u(10);
         canvas.addView(frame, fp);
 
@@ -306,7 +316,7 @@ public class MainActivity extends Activity {
             Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category);
             for (ResolveInfo ri : pm.queryIntentActivities(query, 0)) {
                 String pkg = ri.activityInfo.packageName;
-                if (pkg.equals(getPackageName()) || byPackage.containsKey(pkg)) continue;
+                if (pkg.equals(getPackageName()) || HIDDEN.contains(pkg) || byPackage.containsKey(pkg)) continue;
                 Drawable icon = ri.loadIcon(pm);
                 Drawable banner = ri.activityInfo.loadBanner(pm);
                 Intent launch = new Intent(Intent.ACTION_MAIN)
