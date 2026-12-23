@@ -1,7 +1,5 @@
 package com.newtv.launcher;
 
-import android.animation.ObjectAnimator;
-import android.animation.PropertyValuesHolder;
 import android.app.Activity;
 import android.content.ContentUris;
 import android.content.Context;
@@ -20,7 +18,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
-import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -40,39 +38,40 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Photo wall: up to nine small frames scattered like a gallery wall. The photos come from the admin
- * panel (Supabase) when it is set up in res/values/supabase.xml, otherwise from the TV or a USB
- * drive. Each frame fades in on its own beat and then breathes slowly. Frames without a photo stay
- * as empty glass. The TV only downloads: it never uploads anything.
+ * Photo stars: three photos on screen at a time, each in a frame that follows the photo's own
+ * shape (portrait or landscape). A new photo lights up every 3 seconds in one of three zones across
+ * the canvas, brightest in colour, then dims to black and white and slowly fades away over 9 seconds,
+ * so no two photos ever appear or disappear together. The photos come from the admin panel
+ * (Supabase) when it is set up in res/values/supabase.xml, otherwise from the TV or a USB drive.
+ * The TV only downloads: it never uploads anything.
  */
 final class PhotoFrame extends FrameLayout {
     static final int WALL_W = 848;
     static final int WALL_H = 314;
-    // x, y, width, height of each frame, in layout units.
-    private static final int[][] SLOTS = {
-            {0, 30, 88, 170}, {95, 0, 88, 120}, {190, 110, 88, 190}, {285, 20, 88, 140}, {380, 90, 88, 200},
-            {475, 0, 88, 160}, {570, 120, 88, 170}, {665, 40, 88, 130}, {760, 70, 88, 190}};
+    private static final int ZONES = 3;
+    private static final int BOX_W = 250;   // largest frame, in layout units
+    private static final int BOX_H = 290;
+    private static final long STEP_MS = 3_000;    // a new photo every 3 seconds
+    private static final long LIFE_MS = 8_800;    // each photo lives for three steps
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
     private static final int MAX_PHOTOS = 9;               // the admin sets up to 9 canvas photos
 
-    private final ImageView[] photos = new ImageView[MAX_PHOTOS];
-    private final View[] slots = new View[MAX_PHOTOS];
-    private final ObjectAnimator[] breathe = new ObjectAnimator[MAX_PHOTOS];
+    private final FrameLayout[] frames = new FrameLayout[ZONES];
+    private final ImageView[] images = new ImageView[ZONES];
+    private final android.animation.ValueAnimator[] lives = new android.animation.ValueAnimator[ZONES];
     private final TextView hint;
     private final float unit;
     private final String baseUrl;
     private final String anonKey;
-    private static final long TURN_MS = 3_000;   // one photo in colour at a time
-    private static final long TINT_MS = 900;     // how long the change of colour takes
-    private final float[] colour = new float[MAX_PHOTOS];
-    private int shownCount;
-    private int active = -1;
-    private final Runnable turn = this::nextColour;
+    private final java.util.Random random = new java.util.Random();
+    private List<Bitmap> bitmaps = new ArrayList<>();
+    private int turn;
     private long loadedAt;
     private boolean loading;
     private final Runnable reload = this::load;
+    private final Runnable step = this::lightNext;
 
     PhotoFrame(Context context, float unit, Typeface face) {
         super(context);
@@ -80,34 +79,17 @@ final class PhotoFrame extends FrameLayout {
         String url = context.getString(R.string.supabase_url).trim();
         this.baseUrl = url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
         this.anonKey = context.getString(R.string.supabase_anon_key).trim();
-        final float radius = 14 * unit;
-        for (int i = 0; i < MAX_PHOTOS; i++) {
-            FrameLayout slot = new FrameLayout(context);
-            GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0x26FFFFFF, 0x0AFFFFFF});
-            glass.setCornerRadius(radius);
-            glass.setStroke(Math.max(1, (int) unit), 0x40FFFFFF);
-            slot.setBackground(glass);
-            slot.setOutlineProvider(new ViewOutlineProvider() {
-                @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
-            });
-            slot.setClipToOutline(true);
+        for (int i = 0; i < ZONES; i++) {
+            FrameLayout frame = new FrameLayout(context);
+            frame.setAlpha(0f);
+            frame.setVisibility(INVISIBLE);
+            frame.setClipToOutline(true);
             ImageView image = new ImageView(context);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setAlpha(0f);
-            slot.addView(image, new LayoutParams(-1, -1));
-            GradientDrawable rim = new GradientDrawable();
-            rim.setColor(0);
-            rim.setCornerRadius(radius);
-            rim.setStroke(Math.max(1, (int) unit), 0x33FFFFFF);
-            slot.setForeground(rim);
-            int[] s = SLOTS[i];
-            LayoutParams lp = new LayoutParams((int) (s[2] * unit), (int) (s[3] * unit), Gravity.TOP | Gravity.START);
-            lp.leftMargin = (int) (s[0] * unit);
-            lp.topMargin = (int) (s[1] * unit);
-            addView(slot, lp);
-            photos[i] = image;
-            slots[i] = slot;
+            frame.addView(image, new LayoutParams(-1, -1));
+            addView(frame, new LayoutParams(1, 1, Gravity.TOP | Gravity.START));
+            frames[i] = frame;
+            images[i] = image;
         }
         hint = new TextView(context);
         hint.setTextColor(0x99FFFFFF);
@@ -127,9 +109,9 @@ final class PhotoFrame extends FrameLayout {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         removeCallbacks(reload);
-        removeCallbacks(turn);
+        removeCallbacks(step);
         if (!hasFocus) return;
-        if (shownCount > 0) postDelayed(turn, TURN_MS);
+        if (!bitmaps.isEmpty()) post(step);
         if (remote() || getContext().checkSelfPermission(LOCAL_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
             hint.setText("");
             if (System.currentTimeMillis() - loadedAt > 60_000L) post(reload);
@@ -147,7 +129,8 @@ final class PhotoFrame extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(reload);
-        removeCallbacks(turn);
+        removeCallbacks(step);
+        for (android.animation.ValueAnimator a : lives) if (a != null) a.cancel();
         super.onDetachedFromWindow();
     }
 
@@ -186,68 +169,83 @@ final class PhotoFrame extends FrameLayout {
                 if (keep) return;
                 loadedAt = System.currentTimeMillis();
                 hint.setText(text == null ? "" : text);
-                show(shown);
+                boolean wasEmpty = bitmaps.isEmpty();
+                bitmaps = shown;
+                if (wasEmpty && !bitmaps.isEmpty()) {
+                    removeCallbacks(step);
+                    post(step);
+                }
             });
         }).start();
     }
 
-    /** Puts the photos into the frames, each fading in a beat after the one before. */
-    private void show(List<Bitmap> bitmaps) {
-        removeCallbacks(turn);
-        shownCount = bitmaps.size();
-        active = -1;
-        for (int i = 0; i < MAX_PHOTOS; i++) {
-            final ImageView image = photos[i];
-            if (breathe[i] != null) { breathe[i].cancel(); breathe[i] = null; }
-            if (i >= bitmaps.size()) {
-                image.animate().alpha(0f).setDuration(400).start();
-                continue;
-            }
-            image.setImageBitmap(bitmaps.get(i));
-            setColour(i, 0f);
-            image.setScaleX(1f);
-            image.setScaleY(1f);
-            image.setAlpha(0f);
-            image.animate().alpha(1f).setStartDelay(i * 160L).setDuration(900).start();
-            ObjectAnimator b = ObjectAnimator.ofPropertyValuesHolder(image,
-                    PropertyValuesHolder.ofFloat(View.SCALE_X, 1f, 1.09f),
-                    PropertyValuesHolder.ofFloat(View.SCALE_Y, 1f, 1.09f));
-            b.setDuration(9_000 + (i % 3) * 2_500L);
-            b.setRepeatCount(ObjectAnimator.INFINITE);
-            b.setRepeatMode(ObjectAnimator.REVERSE);
-            b.setInterpolator(new AccelerateDecelerateInterpolator());
-            b.setStartDelay(i * 700L);
-            b.start();
-            breathe[i] = b;
-        }
-        if (shownCount > 0) postDelayed(turn, 1_400);
-    }
+    /** Lights the next photo in the next zone, then schedules the one after it. */
+    private void lightNext() {
+        removeCallbacks(step);
+        if (bitmaps.isEmpty()) return;
+        postDelayed(step, STEP_MS);
+        final int zone = turn % ZONES;
+        Bitmap bitmap = bitmaps.get(turn % bitmaps.size());
+        turn++;
 
-    private void setColour(int i, float amount) {
-        colour[i] = amount;
-        android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
-        m.setSaturation(amount);
-        photos[i].setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
-    }
+        // The frame takes the photo's own shape, as large as the box allows.
+        float ratio = bitmap.getWidth() / (float) bitmap.getHeight();
+        float w = Math.min(BOX_W, BOX_H * ratio);
+        float h = w / ratio;
+        float zoneW = WALL_W / (float) ZONES;
+        float x = zone * zoneW + random.nextFloat() * Math.max(0f, zoneW - w);
+        float y = random.nextFloat() * Math.max(0f, WALL_H - h);
 
-    /** Every 3 seconds the colour moves to the next photo; the one before fades back to black and white. */
-    private void nextColour() {
-        if (shownCount == 0) return;
-        final int from = active;
-        final int to = (active + 1) % shownCount;
-        active = to;
-        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
-        a.setDuration(TINT_MS);
-        a.setInterpolator(new AccelerateDecelerateInterpolator());
-        a.addUpdateListener(v -> {
-            float t = (float) v.getAnimatedValue();
-            setColour(to, t);
-            if (from >= 0 && from != to) setColour(from, 1f - t);
+        final FrameLayout frame = frames[zone];
+        if (lives[zone] != null) lives[zone].cancel();
+        LayoutParams lp = (LayoutParams) frame.getLayoutParams();
+        lp.width = (int) (w * unit);
+        lp.height = (int) (h * unit);
+        lp.leftMargin = (int) (x * unit);
+        lp.topMargin = (int) (y * unit);
+        frame.setLayoutParams(lp);
+        final float radius = 14 * unit;
+        frame.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radius); }
         });
-        a.start();
-        postDelayed(turn, TURN_MS);
-    }
+        GradientDrawable rim = new GradientDrawable();
+        rim.setColor(0);
+        rim.setCornerRadius(radius);
+        rim.setStroke(Math.max(1, (int) unit), 0x40FFFFFF);
+        frame.setForeground(rim);
+        images[zone].setImageBitmap(bitmap);
+        frame.setAlpha(0f);
+        frame.setVisibility(VISIBLE);
 
+        final ImageView image = images[zone];
+        android.animation.ValueAnimator life = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        life.setDuration(LIFE_MS);
+        life.setInterpolator(new LinearInterpolator());
+        life.addUpdateListener(v -> {
+            float p = (float) v.getAnimatedValue();
+            // Light up quickly, dim slowly, then fade away.
+            float alpha;
+            if (p < 0.12f) alpha = p / 0.12f;
+            else if (p < 0.5f) alpha = 1f - 0.3f * ((p - 0.12f) / 0.38f);
+            else alpha = 0.7f * (1f - (p - 0.5f) / 0.5f);
+            // Brightest and in colour as it appears, black and white once it has dimmed.
+            float colour = p < 0.12f ? 1f : Math.max(0f, 1f - (p - 0.12f) / 0.3f);
+            android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+            m.setSaturation(colour);
+            image.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+            frame.setAlpha(alpha);
+            float scale = 1f + 0.06f * p;
+            frame.setScaleX(scale);
+            frame.setScaleY(scale);
+        });
+        life.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator a) {
+                if (lives[zone] == a) frame.setVisibility(INVISIBLE);
+            }
+        });
+        lives[zone] = life;
+        life.start();
+    }
     // ---- photos from the admin panel -------------------------------------------------------------
     private List<String> fetchList() throws Exception {
         HttpURLConnection c = open(baseUrl + "/rest/v1/items?select=path&kind=eq.canvas&order=created_at.desc&limit=" + MAX_PHOTOS);
