@@ -68,7 +68,7 @@ public class MainActivity extends Activity {
     private static final String[] ROW = {
             "com.google.android.youtube.tv",   // YouTube
             "app.netmirror.newtv",             // NetMirror
-            "com.jio.web.androidtv",           // JioSphere
+            "com.lonelycatgames.Xplore",        // File manager (X-plore); skipped until installed
             "com.creative.fastscreen.tv",      // FastScreen
             "com.esaba.downloader",            // Downloader
             "com.android.vending"};            // Play Store
@@ -76,7 +76,8 @@ public class MainActivity extends Activity {
     private static final int ICON_WIDE = 120;      // rectangle when selected; same height and corner radius
     private static final int ICON_RADIUS = 12;
     private static final int ICON_GAP = 16;
-    private static final float ICON_SATURATION = 0.62f;   // resting icons are a little muted
+    private static final float REST_SATURATION = 0.58f;   // resting apps are a little muted
+    private static final float SELECTED_SATURATION = 1.22f; // the selected app is richer than its artwork
 
     private static final int COLUMNS = 6;          // All apps grid: 6 columns of 16:9 tiles
     private static final int GRID_GAP = 20;
@@ -457,7 +458,7 @@ public class MainActivity extends Activity {
         square.setImageDrawable(app.icon);
         square.setScaleType(ImageView.ScaleType.CENTER_CROP);
         ColorMatrix muted = new ColorMatrix();
-        muted.setSaturation(ICON_SATURATION);
+        muted.setSaturation(REST_SATURATION);
         square.setColorFilter(new ColorMatrixColorFilter(muted));
         tile.addView(square, new FrameLayout.LayoutParams(-1, -1));
 
@@ -470,6 +471,9 @@ public class MainActivity extends Activity {
             wide.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             wide.setPadding(u(30), u(6), u(30), u(6));
         }
+        ColorMatrix rich = new ColorMatrix();
+        rich.setSaturation(SELECTED_SATURATION);
+        wide.setColorFilter(new ColorMatrixColorFilter(rich));
         wide.setAlpha(0f);
         tile.addView(wide, new FrameLayout.LayoutParams(-1, -1));
 
@@ -555,6 +559,23 @@ public class MainActivity extends Activity {
         allOpen = true;
         buildAllApps(null);
         transition(allLayer, true);
+        cascadeIn();
+    }
+
+    /** Tiles rise into place one after another, each with a little spring. */
+    private void cascadeIn() {
+        int n = 0;
+        for (int r = 0; r < allGrid.getChildCount(); r++) {
+            LinearLayout row = (LinearLayout) allGrid.getChildAt(r);
+            for (int c = 0; c < row.getChildCount(); c++) {
+                View cell = row.getChildAt(c);
+                cell.setAlpha(0f);
+                cell.setTranslationY(u(26));
+                cell.animate().alpha(1f).translationY(0f).setStartDelay(Math.min(n * 16L, 420L)).setDuration(460)
+                        .setInterpolator(new OvershootInterpolator(1.3f)).start();
+                n++;
+            }
+        }
     }
 
     private void closeAllApps() {
@@ -685,6 +706,7 @@ public class MainActivity extends Activity {
         }
         v.setOutlineProvider(rounded(TILE_RADIUS));
         v.setClipToOutline(true);
+        setSaturation(v, REST_SATURATION + 0.12f);
         v.setLayoutParams(new LinearLayout.LayoutParams(u(widthU), u(heightU)));
 
         GradientDrawable glass = glass(TILE_RADIUS);
@@ -697,6 +719,8 @@ public class MainActivity extends Activity {
                         if (focused) moveGlow(view, TILE_RADIUS);
                     }).start();
             view.setForeground(focused ? glass : null);
+            fadeSaturation(v, focused ? REST_SATURATION + 0.12f : SELECTED_SATURATION,
+                    focused ? SELECTED_SATURATION : REST_SATURATION + 0.12f);
             name.animate().alpha(1f).setDuration(120).start();
             name.setTextColor(focused ? Color.WHITE : 0xB3FFFFFF);
             name.setTypeface(focused ? bold : regular);
@@ -884,16 +908,18 @@ public class MainActivity extends Activity {
         t.setPadding(u(24), u(10), u(24), u(10));
         t.setFocusable(true);
         t.setClickable(true);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x24FFFFFF, 0x12FFFFFF});
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x38FFFFFF, 0x10FFFFFF});
         bg.setCornerRadius(u(40));
-        bg.setStroke(Math.max(1, u(1)), 0x1FFFFFFF);
+        bg.setStroke(Math.max(1, u(1)), 0x40FFFFFF);
         t.setBackground(bg);
         t.setTag(bg);
         t.setOnFocusChangeListener((v, focused) -> {
             stylePill(t, focused);
             if (focused && fadesGlow) fadeGlowOut();
-            t.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(150).start();
+            // Liquid: it swells past its size and settles, wider than it is tall, like a drop of glass.
+            t.animate().scaleX(focused ? 1.09f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(340)
+                    .setInterpolator(new OvershootInterpolator(2.2f)).start();
         });
         t.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
@@ -907,12 +933,13 @@ public class MainActivity extends Activity {
         GradientDrawable bg = (GradientDrawable) t.getTag();
         boolean alert = t.isActivated();
         if (alert) {
-            bg.setColors(focused ? new int[]{0xFFFF453A, 0xFFFF453A} : new int[]{0x4DFF453A, 0x33FF453A});
-            bg.setStroke(Math.max(1, u(1)), focused ? 0xFFFF453A : 0x80FF453A);
+            bg.setColors(focused ? new int[]{0xFFFF6A60, 0xFFFF3B30} : new int[]{0x66FF453A, 0x22FF453A});
+            bg.setStroke(Math.max(1, u(1)), focused ? 0xCCFFFFFF : 0x99FF453A);
             t.setTextColor(focused ? Color.WHITE : 0xFFFF6A60);
         } else {
-            bg.setColors(focused ? new int[]{Color.WHITE, Color.WHITE} : new int[]{0x24FFFFFF, 0x12FFFFFF});
-            bg.setStroke(Math.max(1, u(1)), 0x1FFFFFFF);
+            // Resting: clear glass with a light edge. Focused: bright frosted glass.
+            bg.setColors(focused ? new int[]{0xFFFFFFFF, 0xE6E4E6EE} : new int[]{0x38FFFFFF, 0x10FFFFFF});
+            bg.setStroke(Math.max(1, u(1)), focused ? 0xFFFFFFFF : 0x40FFFFFF);
             t.setTextColor(focused ? Color.BLACK : Color.WHITE);
         }
     }
@@ -924,6 +951,19 @@ public class MainActivity extends Activity {
         g.setCornerRadius(u(radiusU));
         g.setStroke(Math.max(2, u(2)), 0x99FFFFFF);
         return g;
+    }
+
+    private static void setSaturation(ImageView v, float saturation) {
+        ColorMatrix m = new ColorMatrix();
+        m.setSaturation(saturation);
+        v.setColorFilter(new ColorMatrixColorFilter(m));
+    }
+
+    private static void fadeSaturation(ImageView v, float from, float to) {
+        ValueAnimator a = ValueAnimator.ofFloat(from, to);
+        a.setDuration(260);
+        a.addUpdateListener(an -> setSaturation(v, (Float) an.getAnimatedValue()));
+        a.start();
     }
 
     private static Drawable copyOf(Drawable d) {
