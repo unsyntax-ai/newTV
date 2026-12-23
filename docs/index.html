@@ -77,6 +77,13 @@ nav button.on{background:linear-gradient(135deg,#fff,#dfe3ee);color:#000;border-
 .invite.off{opacity:.5}
 .linkbox{margin-top:16px;padding:16px;border-radius:16px;border:1px solid rgba(48,209,88,.5);background:rgba(48,209,88,.08);word-break:break-all;font-size:13px}
 .note{font-size:13px;color:var(--muted);margin-top:10px}
+#remoteBtns{display:flex;gap:8px}
+#rc{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px}
+#rc .box{width:min(460px,100%);max-height:94vh;overflow:auto;padding:20px}
+#rc .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.dpad{display:grid;grid-template-columns:repeat(3,64px);grid-auto-rows:56px;gap:8px;justify-content:center;margin-top:14px}
+.dpad button{font-size:18px}
+#pad{height:220px;margin-top:14px;border-radius:16px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--muted);touch-action:none;user-select:none;cursor:crosshair}
 </style>
 </head>
 <body>
@@ -97,9 +104,31 @@ nav button.on{background:linear-gradient(135deg,#fff,#dfe3ee);color:#000;border-
       <button id="avatarBtn" class="avatar" title="Change your profile picture" aria-label="Change your profile picture"></button>
       <input type="file" id="fileAvatar" accept="image/jpeg,image/png,image/webp" class="hidden">
       <span class="chip" id="who"></span><span class="grow"></span>
+      <span id="remoteBtns" class="hidden"><button id="btnRemote">Remote</button><button id="btnMouse">Mouse and keyboard</button></span>
       <button id="lockBtn">Lock</button>
     </header>
     <nav id="tabs"></nav>
+
+    <div id="rc" class="hidden" role="dialog" aria-modal="true" aria-labelledby="rcTitle">
+      <div class="glass box">
+        <div class="bar"><h2 id="rcTitle" class="grow">Remote</h2><button id="rcClose">Close</button></div>
+        <p class="sub" id="rcState">Checking the TV...</p>
+        <div class="row"><button id="rcPair">Pair TV</button><button id="rcUnpair" class="hidden">Unpair</button></div>
+        <div id="rcRemote">
+          <div class="dpad">
+            <span></span><button data-k="up" aria-label="Up">&#9650;</button><span></span>
+            <button data-k="left" aria-label="Left">&#9664;</button><button data-k="ok" class="primary">OK</button><button data-k="right" aria-label="Right">&#9654;</button>
+            <button data-k="back">Back</button><button data-k="down" aria-label="Down">&#9660;</button><button data-k="home">Home</button>
+          </div>
+          <p class="sub" style="margin-top:12px">Keyboard: arrow keys, Enter, Backspace for Back, Esc for Home.</p>
+        </div>
+        <div id="rcMouse" class="hidden">
+          <div id="pad">Drag here to move the pointer. Tap to click.</div>
+          <div class="row"><input type="text" id="rcText" class="grow" maxlength="100" placeholder="Type here, then Send" autocomplete="off"><button id="rcSend" class="primary">Send</button><button id="rcErase">Erase</button></div>
+          <p class="sub" style="margin-top:12px">Works inside the launcher only. Typing needs a text box on the TV to be selected.</p>
+        </div>
+      </div>
+    </div>
 
     <!-- Canvas: the up-to-9 photos on the TV home screen (admin) -->
     <section id="v-canvas" class="glass panel hidden">
@@ -192,6 +221,7 @@ async function boot() {
 
 function lock(text) {
   token = null; role = null;
+  try { rcClose(); } catch {}
   sessionStorage.removeItem("nt_admin");
   const hadInvite = !!localStorage.getItem("nt_invite");
   show("#app", false); show("#lock", true);
@@ -222,6 +252,7 @@ function enter(r, name) {
   role = r; who = name;
   show("#lock", false); show("#app", true);
   $("#who").textContent = r === "admin" ? "Admin" : "Shared: " + name;
+  show("#remoteBtns", r === "admin");
   paintAvatar(name);
   const names = r === "admin" ? [["canvas", "Canvas"], ["picks", "Picks"], ["people", "People"]] : [["picks", "Add to Picks"]];
   $("#tabs").innerHTML = "";
@@ -447,6 +478,53 @@ $("#makeInvite").addEventListener("click", async () => {
     box.append(p, l, c); $("#inviteName").value = ""; loadInvites();
   } catch (e) { alert(errText(e)); }
 });
+
+// ---- remote control of the TV (admin only; launcher only) ---------------------------------------
+let rcMode = "remote", rcBeat = null, rcPoll = null;
+const rcSend = cmd => api("tv_send", { cmd }).catch(() => {});
+async function rcRefresh() {
+  try {
+    const s = await api("tv_status");
+    $("#rcState").textContent = !s.paired ? (s.pairing ? "Waiting for the TV. Open the launcher on the TV (up to 2 minutes)." : "No TV paired yet. Press Pair TV, then keep the launcher open on the TV.")
+      : s.online ? "TV connected." : "TV paired but not answering. Open the launcher on the TV.";
+    show("#rcPair", !s.paired); show("#rcUnpair", s.paired);
+    $("#rcPair").disabled = s.pairing;
+  } catch { $("#rcState").textContent = "Could not reach the server."; }
+}
+function rcOpen(mode) {
+  rcMode = mode;
+  $("#rcTitle").textContent = mode === "remote" ? "Remote" : "Mouse and keyboard";
+  show("#rcRemote", mode === "remote"); show("#rcMouse", mode === "mouse");
+  show("#rc", true); rcRefresh();
+  api("tv_live").catch(() => {});
+  rcBeat = setInterval(() => api("tv_live").catch(() => {}), 15000);
+  rcPoll = setInterval(rcRefresh, 4000);
+}
+function rcClose() { show("#rc", false); clearInterval(rcBeat); clearInterval(rcPoll); }
+$("#btnRemote").addEventListener("click", () => rcOpen("remote"));
+$("#btnMouse").addEventListener("click", () => rcOpen("mouse"));
+$("#rcClose").addEventListener("click", rcClose);
+$("#rcPair").addEventListener("click", async () => { try { await api("tv_pair"); } catch {} rcRefresh(); });
+$("#rcUnpair").addEventListener("click", async () => { if (confirm("Unpair this TV? It will stop obeying the remote.")) { try { await api("tv_unpair"); } catch {} rcRefresh(); } });
+for (const b of document.querySelectorAll("#rcRemote [data-k]")) b.addEventListener("click", () => rcSend({ t: "key", k: b.dataset.k }));
+document.addEventListener("keydown", e => {
+  if ($("#rc").classList.contains("hidden") || e.target.matches("input,textarea")) return;
+  const m = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "ok", Backspace: "back", Escape: "home" }[e.key];
+  if (m && rcMode === "remote") { e.preventDefault(); rcSend({ t: "key", k: m }); }
+});
+// The pointer pad: movement is gathered and sent about 8 times a second.
+{
+  const pad = $("#pad"); let last = null, dx = 0, dy = 0, moved = 0, down = 0;
+  setInterval(() => { if (dx || dy) { rcSend({ t: "move", dx: Math.round(dx), dy: Math.round(dy) }); dx = dy = 0; } }, 120);
+  pad.addEventListener("pointerdown", e => { pad.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY]; moved = 0; down = Date.now(); });
+  pad.addEventListener("pointermove", e => { if (!last) return; const x = e.clientX - last[0], y = e.clientY - last[1]; last = [e.clientX, e.clientY]; dx += x * 1.6; dy += y * 1.6; moved += Math.abs(x) + Math.abs(y); });
+  pad.addEventListener("pointerup", () => { if (last && moved < 6 && Date.now() - down < 400) rcSend({ t: "click" }); last = null; });
+  pad.addEventListener("pointercancel", () => { last = null; });
+}
+const rcType = () => { const v = $("#rcText").value; if (v) { rcSend({ t: "text", s: v }); $("#rcText").value = ""; } };
+$("#rcSend").addEventListener("click", rcType);
+$("#rcText").addEventListener("keydown", e => { if (e.key === "Enter") rcType(); });
+$("#rcErase").addEventListener("click", () => rcSend({ t: "erase" }));
 </script>
 </body>
 </html>

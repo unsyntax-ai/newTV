@@ -141,3 +141,20 @@ update storage.buckets set public = false where id = 'photos';
 
 -- Give every existing invite a profile (people rows are created automatically for new invites).
 insert into public.people (id, name) select id, name from public.invites on conflict do nothing;
+
+-- ---- remote control of the TV (admin only) ----------------------------------------------------
+-- One row says which TV is paired (only a hash of its random key) and when the admin last had the
+-- remote open. Commands wait here for a few minutes until the TV picks them up. No policies and no
+-- grants for anon: only the edge function can read or write these.
+create table if not exists public.tv_link (
+  id int primary key default 1 check (id = 1),
+  key_hash text, pair_until timestamptz, live_until timestamptz, last_seen timestamptz
+);
+insert into public.tv_link (id) values (1) on conflict do nothing;
+create table if not exists public.remote_cmds (
+  id bigserial primary key, cmd jsonb not null, created_at timestamptz not null default now()
+);
+alter table public.tv_link enable row level security;
+alter table public.remote_cmds enable row level security;
+grant all on public.tv_link, public.remote_cmds to service_role;
+grant usage, select on sequence public.remote_cmds_id_seq to service_role;

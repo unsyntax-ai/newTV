@@ -113,6 +113,33 @@ Deno.serve(async (req) => {
     return reply({ token, role: "admin" });
   }
 
+  // ---- the TV itself: no admin session, it proves itself with its own random key ----------------
+  if (action === "tv_poll" || action === "tv_register") {
+    const key = String(body.key ?? "");
+    if (!/^[0-9a-f]{32}$/.test(key)) return fail("bad_request", 400);
+    const kh = await sha256(key);
+    const { data: link } = await db.from("tv_link").select("*").eq("id", 1).single();
+    if (!link) return fail("server", 500);
+    const now = new Date();
+    const pairing = !!link.pair_until && new Date(link.pair_until) > now;
+    if (action === "tv_register") {
+      if (!pairing) return fail("not_allowed", 403);   // only while the admin has pressed Pair TV
+      await db.from("tv_link").update({ key_hash: kh, pair_until: null, last_seen: now.toISOString() }).eq("id", 1);
+      return reply({ paired: true });
+    }
+    if (link.key_hash !== kh) return reply({ paired: false, pairing });
+    await db.from("tv_link").update({ last_seen: now.toISOString() }).eq("id", 1);
+    await db.from("remote_cmds").delete().lt("created_at", new Date(Date.now() - 120_000).toISOString());
+    const { data: last } = await db.from("remote_cmds").select("id").order("id", { ascending: false }).limit(1).maybeSingle();
+    const after = Number(body.after);
+    let cmds: unknown[] = [];
+    if (after >= 0) {
+      const { data } = await db.from("remote_cmds").select("id,cmd").gt("id", after).order("id").limit(30);
+      cmds = data ?? [];
+    }
+    return reply({ paired: true, live: !!link.live_until && new Date(link.live_until) > now, latest: last?.id ?? 0, cmds });
+  }
+
   const who = await whoIs(body.token);
   if (!who) return fail("signed_out", 401);
 
@@ -246,6 +273,50 @@ Deno.serve(async (req) => {
       if (who.role !== "admin") return fail("not_allowed", 403);
       const { data } = await db.from("invites").select("id,name,revoked,created_at").order("created_at", { ascending: false });
       return reply({ invites: data ?? [] });
+    }
+
+
+    // ---- remote control (admin only) ------------------------------------------------------------
+    case "tv_status": {
+      if (who.role !== "admin") return fail("not_allowed", 403);
+      const { data: l } = await db.from("tv_link").select("*").eq("id", 1).single();
+      const t = Date.now();
+      return reply({
+        paired: !!l?.key_hash,
+        pairing: !!l?.pair_until && new Date(l.pair_until).getTime() > t,
+        online: !!l?.last_seen && t - new Date(l.last_seen).getTime() < 45_000,
+      });
+    }
+    case "tv_pair": {
+      if (who.role !== "admin") return fail("not_allowed", 403);
+      await db.from("tv_link").update({ pair_until: new Date(Date.now() + 120_000).toISOString() }).eq("id", 1);
+      return reply({ ok: true });
+    }
+    case "tv_unpair": {
+      if (who.role !== "admin") return fail("not_allowed", 403);
+      await db.from("tv_link").update({ key_hash: null, pair_until: null, live_until: null }).eq("id", 1);
+      await db.from("remote_cmds").delete().gt("id", 0);
+      return reply({ ok: true });
+    }
+    case "tv_live": {   // heartbeat while the remote is open: the TV then checks every second instead of every 15
+      if (who.role !== "admin") return fail("not_allowed", 403);
+      await db.from("tv_link").update({ live_until: new Date(Date.now() + 40_000).toISOString() }).eq("id", 1);
+      return reply({ ok: true });
+    }
+    case "tv_send": {
+      if (who.role !== "admin") return fail("not_allowed", 403);
+      const c = (body.cmd ?? {}) as Record<string, unknown>;
+      let cmd: Record<string, unknown> | null = null;
+      const clamp = (n: unknown) => Math.max(-300, Math.min(300, Math.round(Number(n) || 0)));
+      if (c.t === "key" && ["up", "down", "left", "right", "ok", "back", "home"].includes(String(c.k))) cmd = { t: "key", k: String(c.k) };
+      else if (c.t === "move") cmd = { t: "move", dx: clamp(c.dx), dy: clamp(c.dy) };
+      else if (c.t === "click") cmd = { t: "click" };
+      else if (c.t === "erase") cmd = { t: "erase" };
+      else if (c.t === "text") cmd = { t: "text", s: clean(c.s, 100) };
+      if (!cmd) return fail("bad_request", 400);
+      await db.from("remote_cmds").insert({ cmd });
+      await db.from("tv_link").update({ live_until: new Date(Date.now() + 40_000).toISOString() }).eq("id", 1);
+      return reply({ ok: true });
     }
 
     case "revoke_invite": {
