@@ -57,6 +57,12 @@ header .l{flex:1}
 #grid{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
 .row{display:flex;gap:var(--gap);margin-bottom:38px}
 .row .tile{flex:none;width:calc((100% - 3*var(--gap))/4);aspect-ratio:16/9}
+/* App row: iPhone-style square icons that widen to a rectangle with the same corner radius */
+#approw{position:absolute;left:0;bottom:44px;display:flex;gap:18px}
+.ic{width:64px;height:64px;border-radius:14px;background:#1c1c1e;display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:13px;overflow:hidden;position:relative;outline:none;
+  transition:width .24s cubic-bezier(.2,.8,.2,1)}
+.ic.focus{width:114px;box-shadow:inset 0 0 0 3px rgba(255,255,255,.95)}
 .hint{position:fixed;left:12px;bottom:10px;font:12px var(--font);color:#666}
 </style>
 </head>
@@ -69,33 +75,21 @@ header .l{flex:1}
     <div class="pill" data-pill>Wi-Fi</div>
     <div class="pill" data-pill>Settings</div>  </header>
   <!-- Blank canvas. Everything else on the home screen goes here. -->
-  <div id="canvas" style="flex:1"></div>
+  <div id="canvas" style="flex:1;position:relative"><div id="approw"></div></div>
 </div></div>
 <div class="hint">Arrow keys move focus. Design preview only.</div>
 <script>
-// name, background, text colour, glow colour. Real tiles use each app's own banner.
-const APPS = [
-  ["Netflix","#ffffff","#e50914","#c8101a"],["Prime Video","#0a7bff","#fff","#0a7bff"],["YouTube","#f4f4f4","#111","#ff0033"],["JioHotstar","linear-gradient(120deg,#08c2ff,#7b4dff 55%,#ff0a7a)","#fff","#7b4dff"],
-  ["FanCode","linear-gradient(#ff9966,#ff6a1a)","#fff","#ff6a1a"],["Google Play","#f4f4f4","#555","#34a853"],["Xstream","linear-gradient(#5a0000,#b00000)","#fff","#b00000"],["Spotify","#1db954","#000","#1db954"],
-  ["Disney+","#0d2a8a","#fff","#2255ff"],["Chrome","#f4f4f4","#4285f4","#4285f4"],["Gallery","#6c3fb3","#fff","#8e44ad"],["Files","#e8981c","#fff","#e8981c"],
-  ["Kodi","#17b2e7","#fff","#17b2e7"],["VLC","#ff8800","#fff","#ff8800"],["Plex","#2b2b2b","#e5a00d","#e5a00d"],["Twitch","#9146ff","#fff","#9146ff"]
-];
-const DOCK_N=4, COLS=4;
 const $=s=>document.querySelector(s);
-const mk=a=>{const d=document.createElement("div");d.className="tile";d.dataset.name=a[0];d.dataset.glow=a[3];
-  d.style.background=a[1];d.style.color=a[2];d.innerHTML=a[0]+`<span class="label">${a[0]}</span>`;return d};
-APPS.slice(0,DOCK_N).forEach(a=>{const t=mk(a);t.querySelector(".label").remove();$("#dock").append(t)});
-let row;APPS.slice(DOCK_N).forEach((a,i)=>{if(i%COLS===0){row=document.createElement("div");row.className="row";$("#grid").append(row)}row.append(mk(a))});
+// The six apps. The real launcher shows each app's own icon (square) and banner (selected).
+const ROW=[["YouTube","#ff0033"],["NetMirror","#e50914"],["JioSphere","#0a6cff"],["FastScreen","#19b5a5"],["Downloader","#f59e0b"],["Play Store","#34a853"]];
+ROW.forEach(a=>{const d=document.createElement("div");d.className="ic";d.style.background=a[1];d.textContent=a[0].slice(0,2);$("#approw").append(d)});
 
-const rows=()=>[[...document.querySelectorAll("[data-pill]")],[...document.querySelectorAll("#dock .tile")],...[...document.querySelectorAll("#grid .row")].map(r=>[...r.children])];
-let r=1,c=0;
+// Focus: pills on the first row, app icons on the second.
+const rows=()=>[[...document.querySelectorAll("[data-pill]")],[...document.querySelectorAll("#approw .ic")]];
+let r=0,c=1;
 function focus(){document.querySelectorAll(".focus").forEach(e=>e.classList.remove("focus"));
   const R=rows();r=Math.max(0,Math.min(r,R.length-1));c=Math.max(0,Math.min(c,R[r].length-1));
-  const e=R[r][c];e.classList.add("focus");
-  if(e.dataset.name){$("#shelf").textContent=e.dataset.name;document.documentElement.style.setProperty("--glow",hexA(e.dataset.glow,.42))}
-  const g=r-1; $("#grid").style.transform=g>0?`translateY(${-(g-1)*(106+38)}px)`:"none";
-  if(g>=1) $("#grid").style.transform=`translateY(${-(g-1)*144}px)`}
-function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`}
+  R[r][c].classList.add("focus")}
 addEventListener("keydown",e=>{const k={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];if(!k)return;e.preventDefault();r+=k[0];c+=k[1];focus()});
 focus();
 
@@ -105,9 +99,6 @@ function tick(){const d=new Date();let h=d.getHours();const pm=h>=12;h=h%12||12;
   $("#date").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}).replace(","," ");
   const H=d.getHours();$("#greet").textContent=H<12?"GOOD MORNING":H<18?"GOOD AFTERNOON":"GOOD EVENING"}
 tick();setInterval(tick,10000);
-
-const PHOTOS=["linear-gradient(135deg,#ff9a8b,#ff6a88,#ff99ac)","linear-gradient(135deg,#4facfe,#00f2fe)","linear-gradient(135deg,#43e97b,#38f9d7)","linear-gradient(135deg,#fa709a,#fee140)"];
-let p=0;function photo(){$("#frame div").style.backgroundImage=PHOTOS[p++%PHOTOS.length]}photo();setInterval(photo,5000);
 
 function fit(){const s=Math.min(innerWidth/960,innerHeight/540);const st=$("#stage");
   st.style.transform=`translate(${(innerWidth-960*s)/2}px,${(innerHeight-540*s)/2}px) scale(${s})`}

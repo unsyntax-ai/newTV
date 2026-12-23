@@ -1,12 +1,16 @@
 package com.newtv.launcher;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
@@ -14,7 +18,10 @@ import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
@@ -54,6 +61,7 @@ public class MainActivity extends Activity {
         canvas = new FrameLayout(this);
         canvas.setClipChildren(false);
         content.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1f));
+        buildAppRow();
         setContentView(content);
     }
 
@@ -153,6 +161,114 @@ public class MainActivity extends Activity {
         } catch (SecurityException ignored) {
             // The system refused: do nothing rather than open another screen.
         }
+    }
+
+    // ---- app row -------------------------------------------------------------------------------
+
+    // The six apps at the bottom left, in this order. Apps that are not installed are skipped.
+    private static final String[] ROW = {
+            "com.google.android.youtube.tv",   // YouTube
+            "app.netmirror.newtv",             // NetMirror
+            "com.jio.web.androidtv",           // JioSphere
+            "com.creative.fastscreen.tv",      // FastScreen
+            "com.esaba.downloader",            // Downloader
+            "com.android.vending"};            // Play Store
+    private static final int ICON = 64;               // square size, like an iPhone icon
+    private static final int ICON_WIDE = 114;         // the same height at 16:9 when selected
+    private static final int ICON_RADIUS = 14;        // about 22 percent of the square, kept when it widens
+    private static final int ICON_GAP = 18;
+
+    private void buildAppRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setClipChildren(false);
+        for (String pkg : ROW) {
+            View tile = appTile(pkg);
+            if (tile != null) row.addView(tile);
+        }
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        p.bottomMargin = u(44);
+        canvas.addView(row, p);
+    }
+
+    private View appTile(String pkg) {
+        PackageManager pm = getPackageManager();
+        Intent launch = pm.getLeanbackLaunchIntentForPackage(pkg);
+        if (launch == null) launch = pm.getLaunchIntentForPackage(pkg);
+        if (launch == null) return null;
+        Drawable icon;
+        Drawable banner;
+        try {
+            icon = pm.getApplicationIcon(pkg);
+            banner = pm.getApplicationBanner(pkg);
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
+        }
+        final Intent intent = launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+        FrameLayout tile = new FrameLayout(this);
+        tile.setFocusable(true);
+        tile.setClickable(true);
+        tile.setBackgroundColor(0xFF1C1C1E);
+        tile.setOutlineProvider(rounded(ICON_RADIUS));
+        tile.setClipToOutline(true);
+
+        // Square: the app icon. Wide: its banner, or the icon centred on a card.
+        ImageView square = new ImageView(this);
+        square.setImageDrawable(icon);
+        square.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        tile.addView(square, new FrameLayout.LayoutParams(-1, -1));
+
+        ImageView wide = new ImageView(this);
+        if (banner != null) {
+            wide.setImageDrawable(banner);
+            wide.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        } else {
+            wide.setImageDrawable(icon.getConstantState() != null ? icon.getConstantState().newDrawable() : icon);
+            wide.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            wide.setPadding(u(26), u(6), u(26), u(6));
+        }
+        wide.setAlpha(0f);
+        tile.addView(wide, new FrameLayout.LayoutParams(-1, -1));
+
+        GradientDrawable ring = new GradientDrawable();
+        ring.setColor(Color.TRANSPARENT);
+        ring.setCornerRadius(u(ICON_RADIUS));
+        ring.setStroke(Math.max(2, u(3)), 0xF2FFFFFF);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(u(ICON), u(ICON));
+        lp.rightMargin = u(ICON_GAP);
+        tile.setLayoutParams(lp);
+
+        tile.setOnFocusChangeListener((v, focused) -> {
+            Object running = v.getTag();
+            if (running instanceof ValueAnimator) ((ValueAnimator) running).cancel();
+            int from = v.getLayoutParams().width;
+            int to = u(focused ? ICON_WIDE : ICON);
+            ValueAnimator a = ValueAnimator.ofInt(from, to);
+            a.setDuration(240);
+            a.setInterpolator(new DecelerateInterpolator(1.6f));
+            a.addUpdateListener(anim -> {
+                v.getLayoutParams().width = (Integer) anim.getAnimatedValue();
+                v.requestLayout();
+            });
+            v.setTag(a);
+            a.start();
+            square.animate().alpha(focused ? 0f : 1f).setDuration(200).start();
+            wide.animate().alpha(focused ? 1f : 0f).setDuration(200).start();
+            tile.setForeground(focused ? ring : null);
+        });
+        tile.setOnClickListener(v -> open(intent));
+        return tile;
+    }
+
+    private ViewOutlineProvider rounded(int radiusU) {
+        return new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), u(radiusU));
+            }
+        };
     }
 
     // ---- building blocks -----------------------------------------------------------------------
