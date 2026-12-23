@@ -20,13 +20,28 @@ android {
         disable 'ExpiredTargetSdkVersion', 'OldTargetApi'
     }
 
+    // CI signs with a private key kept in GitHub secrets, so every build is signed the same way and
+    // installs over the last one. Without those secrets (a local build) it falls back to the debug key.
+    signingConfigs {
+        newtv {
+            def path = System.getenv('NEWTV_KEYSTORE')
+            if (path) {
+                storeFile file(path)
+                storeType 'PKCS12'
+                storePassword System.getenv('NEWTV_KEYSTORE_PASSWORD')
+                keyAlias 'newtv'
+                keyPassword System.getenv('NEWTV_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
-            // Sideloaded only. The debug key is cached by CI so new builds install over old ones.
-            signingConfig signingConfigs.debug
+            // Sideloaded only.
+            signingConfig System.getenv('NEWTV_KEYSTORE') ? signingConfigs.newtv : signingConfigs.debug
         }
     }
 

@@ -27,6 +27,19 @@ jobs:
           key: newtv-android-home
       - name: Show signing state
         run: echo "::notice::keystore cache hit=${{ steps.keystore.outputs.cache-hit }}"
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.NEWTV_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.NEWTV_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/newtv.p12"
+            echo "NEWTV_KEYSTORE=$RUNNER_TEMP/newtv.p12" >> "$GITHUB_ENV"
+            echo "NEWTV_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "::notice::signing with the private key from secrets"
+          else
+            echo "::notice::no signing secrets set, using the cached debug key"
+          fi
       - name: Build
         shell: bash
         run: |
