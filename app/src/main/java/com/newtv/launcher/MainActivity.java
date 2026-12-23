@@ -309,6 +309,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        ClockView.noteInput();
         if (saver != null && saver.isActive()) {   // any key wakes the home screen; that key does nothing else
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 saver.dismiss();   // fades out smoothly
@@ -583,7 +584,7 @@ public class MainActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(u(56), u(28), u(56), 0);
+        page.setPadding(u(55), u(21), u(55), 0);
         page.setClipChildren(false);
 
         LinearLayout head = new LinearLayout(this);
