@@ -31,7 +31,7 @@ final class FrameSaver extends FrameLayout {
         List<Bitmap> photos();
     }
 
-    private static final long STEP_MS = 13_000;   // the next photo starts as the last one begins to fade out
+    private static final long STEP_MS = 15_500;   // the next photo appears 0.5 s after the last one has gone
     private static final long LIFE_MS = 15_000;
     private static final long FADE_IN_MS = 2_000;
     private static final long FADE_OUT_MS = 1_000;
@@ -280,7 +280,7 @@ final class FrameSaver extends FrameLayout {
     private void glow(Canvas canvas, Shot s, long now) {
         float p = progress(now, s);
         float t = p * 15f;
-        float a = t < 1f ? t : t < 10f ? 1f : t < 13f ? 1f - 0.4f * (t - 10f) / 3f : 0.6f * (1f - (t - 13f) / 2f);
+        float a = t < 2f ? t / 2f : t < 11f ? 1f : t < 14f ? 1f - 0.4f * (t - 11f) / 3f : 0.6f * (1f - (t - 14f));
         a = Math.max(0f, Math.min(1f, a));
         float r = Math.max(lane.width(), lane.height()) * 0.78f;
         int rgb = s.average & 0x00FFFFFF;
@@ -309,19 +309,19 @@ final class FrameSaver extends FrameLayout {
     private void drawShot(Canvas canvas, Shot s, long now) {
         float p = progress(now, s);
         float t = p * 15f;
-        float alpha, colour;   // 1 s in, 9 s full colour, 3 s to black and white, 2 s out
-        if (t < 1f) {
-            alpha = smooth(t);
+        float alpha, colour;   // 2 s in, 9 s full colour, 3 s to black and white, 1 s out
+        if (t < 2f) {
+            alpha = smooth(t / 2f);
             colour = 1.25f;
-        } else if (t < 10f) {
+        } else if (t < 11f) {
             alpha = 1f;
             colour = 1.25f;
-        } else if (t < 13f) {
-            float k = (t - 10f) / 3f;
+        } else if (t < 14f) {
+            float k = (t - 11f) / 3f;
             alpha = 1f - 0.3f * k;
             colour = 1.25f * (1f - k);
         } else {
-            alpha = 0.7f * (1f - (t - 13f) / 2f);
+            alpha = 0.7f * (1f - (t - 14f));
             colour = 0f;
         }
         alpha = Math.max(0f, Math.min(1f, alpha));

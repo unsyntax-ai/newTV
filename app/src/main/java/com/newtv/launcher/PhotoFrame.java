@@ -51,8 +51,8 @@ final class PhotoFrame extends FrameLayout {
     private static final int ZONES = 2;   // two frame views take turns in the same centred spot (a photo fades out as the next fades in)
     private static final int BOX_W = 480;   // largest frame, in layout units (frames grow 6% as they live)
     private static final int BOX_H = 297;
-    private static final long STEP_MS = 13_000;   // the next photo fades in as the previous one starts its 2 s fade out
-    private static final long LIFE_MS = 15_000;   // 1 s fade in, 9 s full colour, 3 s to black and white, 2 s fade out
+    private static final long STEP_MS = 15_500;   // the next photo appears 0.5 s after the previous one has gone
+    private static final long LIFE_MS = 15_000;   // 2 s fade in, 9 s full colour, 3 s to black and white, 1 s fade out
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
@@ -234,13 +234,13 @@ final class PhotoFrame extends FrameLayout {
         lastColour[zone] = -1f;
         life.addUpdateListener(v -> {
             float p = (float) v.getAnimatedValue();
-            // 1 s fade in, 9 s full bright colour, 3 s turning black and white, 2 s fade out.
+            // 2 s fade in, 9 s full bright colour, 3 s turning black and white, 1 s fade out.
             float t = p * 15f;
             float alpha, colour;
-            if (t < 1f) { float k = t; alpha = k * k * (3f - 2f * k); colour = 1.3f; }
-            else if (t < 10f) { alpha = 1f; colour = 1.3f; }
-            else if (t < 13f) { float k = (t - 10f) / 3f; alpha = 1f - 0.3f * k; colour = 1.3f * (1f - k); }
-            else { alpha = 0.7f * (1f - (t - 13f) / 2f); colour = 0f; }
+            if (t < 2f) { float k = t / 2f; alpha = k * k * (3f - 2f * k); colour = 1.3f; }
+            else if (t < 11f) { alpha = 1f; colour = 1.3f; }
+            else if (t < 14f) { float k = (t - 11f) / 3f; alpha = 1f - 0.3f * k; colour = 1.3f * (1f - k); }
+            else { alpha = 0.7f * (1f - (t - 14f)); colour = 0f; }
             // The colour only changes during the turn to black and white; redraw the picture only then.
             if (Math.abs(colour - lastColour[zone]) > 0.015f) {
                 lastColour[zone] = colour;
