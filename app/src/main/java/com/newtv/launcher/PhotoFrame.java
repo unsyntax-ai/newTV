@@ -51,8 +51,8 @@ final class PhotoFrame extends FrameLayout {
     private static final int ZONES = 3;
     private static final int BOX_W = 250;   // largest frame, in layout units
     private static final int BOX_H = 290;
-    private static final long STEP_MS = 3_000;    // a new photo every 3 seconds
-    private static final long LIFE_MS = 8_800;    // each photo lives for three steps
+    private static final long STEP_MS = 6_000;    // a new photo every 6 seconds
+    private static final long LIFE_MS = 17_800;   // each photo lives for three steps
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
@@ -225,11 +225,11 @@ final class PhotoFrame extends FrameLayout {
             float p = (float) v.getAnimatedValue();
             // Light up quickly, dim slowly, then fade away.
             float alpha;
-            if (p < 0.12f) alpha = p / 0.12f;
-            else if (p < 0.5f) alpha = 1f - 0.3f * ((p - 0.12f) / 0.38f);
+            if (p < 0.2f) { float k = p / 0.2f; alpha = k * k * (3f - 2f * k); }   // eases in
+            else if (p < 0.5f) alpha = 1f - 0.3f * ((p - 0.2f) / 0.3f);
             else alpha = 0.7f * (1f - (p - 0.5f) / 0.5f);
             // Brightest and in colour as it appears, black and white once it has dimmed.
-            float colour = p < 0.12f ? 1f : Math.max(0f, 1f - (p - 0.12f) / 0.3f);
+            float colour = p < 0.2f ? 1f : Math.max(0f, 1f - (p - 0.2f) / 0.3f);
             android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
             m.setSaturation(colour);
             image.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
