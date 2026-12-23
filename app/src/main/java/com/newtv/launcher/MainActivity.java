@@ -268,6 +268,7 @@ public class MainActivity extends Activity {
         } else if (allOpen) {
             closeAllApps();
         } else if (picksOpen) {
+            if (picksPage.handleBack()) return;   // Back from a person's page goes to the Picks page first
             closePicks();
         }
         // On the home screen itself, Back does nothing.
