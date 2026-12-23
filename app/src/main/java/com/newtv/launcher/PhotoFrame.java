@@ -51,8 +51,8 @@ final class PhotoFrame extends FrameLayout {
     private static final int ZONES = 3;
     private static final int BOX_W = 250;   // largest frame, in layout units
     private static final int BOX_H = 290;
-    private static final long STEP_MS = 12_000;   // a new photo every 12 seconds
-    private static final long LIFE_MS = 36_000;   // each photo lives for three steps
+    private static final long STEP_MS = 10_000;   // the next photo appears as the previous one starts turning black and white
+    private static final long LIFE_MS = 15_000;   // 1 s fade in, 9 s full colour, 3 s to black and white, 2 s fade out
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
@@ -223,13 +223,13 @@ final class PhotoFrame extends FrameLayout {
         life.setInterpolator(new LinearInterpolator());
         life.addUpdateListener(v -> {
             float p = (float) v.getAnimatedValue();
-            // Fade in, then stay bright and vivid for most of its life. Only near the end does it
-            // drain to black and white, quickly, and fade away.
+            // 1 s fade in, 9 s full bright colour, 3 s turning black and white, 2 s fade out.
+            float t = p * 15f;
             float alpha, colour;
-            if (p < 0.12f) { float k = p / 0.12f; alpha = k * k * (3f - 2f * k); colour = 1.3f; }   // eases in
-            else if (p < 0.72f) { alpha = 1f - 0.08f * ((p - 0.12f) / 0.6f); colour = 1.3f; }       // vivid hold
-            else if (p < 0.84f) { float k = (p - 0.72f) / 0.12f; alpha = 0.92f - 0.3f * k; colour = 1.3f * (1f - k); }   // quick to B&W
-            else { alpha = 0.62f * (1f - (p - 0.84f) / 0.16f); colour = 0f; }                        // fade out
+            if (t < 1f) { float k = t; alpha = k * k * (3f - 2f * k); colour = 1.3f; }
+            else if (t < 10f) { alpha = 1f; colour = 1.3f; }
+            else if (t < 13f) { float k = (t - 10f) / 3f; alpha = 1f - 0.3f * k; colour = 1.3f * (1f - k); }
+            else { alpha = 0.7f * (1f - (t - 13f) / 2f); colour = 0f; }
             android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
             m.setSaturation(colour);
             image.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
