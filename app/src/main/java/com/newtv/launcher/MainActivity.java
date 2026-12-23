@@ -2,6 +2,14 @@ package com.newtv.launcher;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.view.animation.OvershootInterpolator;
+import android.view.animation.LinearInterpolator;
+import android.graphics.Rect;
+import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.animation.ArgbEvaluator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.Animator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -19,7 +27,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -40,6 +47,11 @@ public class MainActivity extends Activity {
     private Typeface bold;
     private TextView greeting;
     private TextView wifiPill;
+    private View firstTile;
+    private GradientDrawable washDrawable;
+    private GradientDrawable auraDrawable;
+    private ValueAnimator glowAnim;
+    private int glowColor;
     private FrameLayout canvas;
 
     @Override
@@ -62,7 +74,19 @@ public class MainActivity extends Activity {
         canvas.setClipChildren(false);
         content.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1f));
         buildAppRow();
-        setContentView(content);
+
+        // Behind everything: the colour wash across the canvas, then the tighter aura.
+        FrameLayout root = new FrameLayout(this);
+        washDrawable = radial(WASH_RADIUS);
+        auraDrawable = radial(AURA_RADIUS);
+        View wash = new View(this);
+        wash.setBackground(washDrawable);
+        View aura = new View(this);
+        aura.setBackground(auraDrawable);
+        root.addView(wash, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(aura, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
     }
 
     // The Wi-Fi pill turns red the moment Wi-Fi goes off and normal when it comes back.
@@ -77,6 +101,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         greeting.setText(greetingText());
+        if (firstTile != null) firstTile.requestFocus();   // YouTube is selected on arrival
         registerReceiver(wifiReceiver, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));
         showWifiState();
     }
@@ -142,7 +167,6 @@ public class MainActivity extends Activity {
         wifiPill = pill("Wi-Fi", this::toggleWifi);
         bar.addView(wifiPill);
         bar.addView(pill("Settings", () -> open(new Intent(Settings.ACTION_SETTINGS))));
-        wifiPill.requestFocus();
         return bar;
     }
 
@@ -166,6 +190,7 @@ public class MainActivity extends Activity {
     // ---- app row -------------------------------------------------------------------------------
 
     // The six apps at the bottom left, in this order. Apps that are not installed are skipped.
+    // The first one is selected when the home screen opens.
     private static final String[] ROW = {
             "com.google.android.youtube.tv",   // YouTube
             "app.netmirror.newtv",             // NetMirror
@@ -174,9 +199,11 @@ public class MainActivity extends Activity {
             "com.esaba.downloader",            // Downloader
             "com.android.vending"};            // Play Store
     private static final int ICON = 64;               // square size, like an iPhone icon
-    private static final int ICON_WIDE = 114;         // the same height at 16:9 when selected
-    private static final int ICON_RADIUS = 14;        // about 22 percent of the square, kept when it widens
+    private static final int ICON_WIDE = 138;         // the rectangle when selected, same height
+    private static final int ICON_RADIUS = 14;        // kept the same when it widens
     private static final int ICON_GAP = 18;
+    private static final int WASH_RADIUS = 620;       // colour across the canvas
+    private static final int AURA_RADIUS = 150;       // light right behind the selected app
 
     private void buildAppRow() {
         LinearLayout row = new LinearLayout(this);
@@ -184,7 +211,9 @@ public class MainActivity extends Activity {
         row.setClipChildren(false);
         for (String pkg : ROW) {
             View tile = appTile(pkg);
-            if (tile != null) row.addView(tile);
+            if (tile == null) continue;
+            row.addView(tile);
+            if (firstTile == null) firstTile = tile;
         }
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
         p.bottomMargin = u(44);
@@ -205,6 +234,7 @@ public class MainActivity extends Activity {
             return null;
         }
         final Intent intent = launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        final int accent = 0xFF000000 | accent(icon);
 
         FrameLayout tile = new FrameLayout(this);
         tile.setFocusable(true);
@@ -226,15 +256,16 @@ public class MainActivity extends Activity {
         } else {
             wide.setImageDrawable(icon.getConstantState() != null ? icon.getConstantState().newDrawable() : icon);
             wide.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            wide.setPadding(u(26), u(6), u(26), u(6));
+            wide.setPadding(u(34), u(6), u(34), u(6));
         }
         wide.setAlpha(0f);
         tile.addView(wide, new FrameLayout.LayoutParams(-1, -1));
 
-        GradientDrawable ring = new GradientDrawable();
-        ring.setColor(Color.TRANSPARENT);
-        ring.setCornerRadius(u(ICON_RADIUS));
-        ring.setStroke(Math.max(2, u(3)), 0xF2FFFFFF);
+        // Liquid glass on selection: a bright sheen from the top left and a thin light rim.
+        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF});
+        glass.setCornerRadius(u(ICON_RADIUS));
+        glass.setStroke(Math.max(2, u(2)), 0x99FFFFFF);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(u(ICON), u(ICON));
         lp.rightMargin = u(ICON_GAP);
@@ -243,23 +274,105 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener((v, focused) -> {
             Object running = v.getTag();
             if (running instanceof ValueAnimator) ((ValueAnimator) running).cancel();
-            int from = v.getLayoutParams().width;
-            int to = u(focused ? ICON_WIDE : ICON);
-            ValueAnimator a = ValueAnimator.ofInt(from, to);
-            a.setDuration(240);
-            a.setInterpolator(new DecelerateInterpolator(1.6f));
+            final int from = v.getLayoutParams().width;
+            final int to = u(focused ? ICON_WIDE : ICON);
+            // The width springs past its target and settles, while the tile squashes a little, like a drop.
+            final OvershootInterpolator spring = new OvershootInterpolator(1.5f);
+            ValueAnimator a = ValueAnimator.ofFloat(0f, 1f);
+            a.setDuration(420);
+            a.setInterpolator(new LinearInterpolator());
             a.addUpdateListener(anim -> {
-                v.getLayoutParams().width = (Integer) anim.getAnimatedValue();
+                float t = anim.getAnimatedFraction();
+                v.getLayoutParams().width = Math.round(from + (to - from) * spring.getInterpolation(t));
+                v.setScaleY(1f - 0.06f * (float) Math.sin(Math.PI * t));
                 v.requestLayout();
+                if (focused) moveGlow(v);
+            });
+            a.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    v.setScaleY(1f);
+                }
             });
             v.setTag(a);
             a.start();
-            square.animate().alpha(focused ? 0f : 1f).setDuration(200).start();
-            wide.animate().alpha(focused ? 1f : 0f).setDuration(200).start();
-            tile.setForeground(focused ? ring : null);
+            square.animate().alpha(focused ? 0f : 1f).setDuration(260).start();
+            wide.animate().alpha(focused ? 1f : 0f).setDuration(260).start();
+            tile.setForeground(focused ? glass : null);
+            if (focused) setGlow(accent);
         });
         tile.setOnClickListener(v -> open(intent));
         return tile;
+    }
+
+    // ---- glow: the aura behind the selected app and the colour washing across the canvas -------
+
+    private GradientDrawable radial(int radiusU) {
+        GradientDrawable g = new GradientDrawable();
+        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g.setGradientRadius(u(radiusU));
+        g.setColors(new int[]{0, 0});
+        return g;
+    }
+
+    private void paintGlow() {
+        int rgb = glowColor & 0x00FFFFFF;
+        int alpha = glowColor >>> 24;
+        washDrawable.setColors(new int[]{((alpha * 0x70 / 255) << 24) | rgb, rgb});
+        auraDrawable.setColors(new int[]{((alpha * 0xB8 / 255) << 24) | rgb, rgb});
+    }
+
+    /** Fades the glow to a new colour (alpha 0 in the colour fades it out). */
+    private void setGlow(int argb) {
+        if (glowAnim != null) glowAnim.cancel();
+        glowAnim = ValueAnimator.ofObject(new ArgbEvaluator(), glowColor, argb);
+        glowAnim.setDuration(500);
+        glowAnim.addUpdateListener(an -> {
+            glowColor = (Integer) an.getAnimatedValue();
+            paintGlow();
+        });
+        glowAnim.start();
+    }
+
+    private void fadeGlowOut() {
+        setGlow(glowColor & 0x00FFFFFF);
+    }
+
+    /** Centres both glows on the tile, following it as it widens. */
+    private void moveGlow(View tile) {
+        int[] loc = new int[2];
+        tile.getLocationInWindow(loc);
+        float cx = (loc[0] + tile.getWidth() / 2f) / getResources().getDisplayMetrics().widthPixels;
+        float cy = (loc[1] + tile.getHeight() / 2f) / getResources().getDisplayMetrics().heightPixels;
+        washDrawable.setGradientCenter(cx, cy);
+        auraDrawable.setGradientCenter(cx, cy);
+    }
+
+    /** The most colourful part of the artwork. Grey artwork gives a soft grey. */
+    private static int accent(Drawable d) {
+        final int w = 24, h = 24;
+        Rect old = d.copyBounds();
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        d.setBounds(0, 0, w, h);
+        d.draw(new Canvas(b));
+        d.setBounds(old);
+        float[] hsv = new float[3];
+        double r = 0, g = 0, bl = 0, total = 0;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int px = b.getPixel(x, y);
+                if (Color.alpha(px) < 128) continue;
+                Color.colorToHSV(px, hsv);
+                double weight = hsv[1] * hsv[1] * hsv[2];
+                r += Color.red(px) * weight;
+                g += Color.green(px) * weight;
+                bl += Color.blue(px) * weight;
+                total += weight;
+            }
+        }
+        b.recycle();
+        if (total < 6) return 0x8A8A92;
+        return Color.rgb((int) (r / total), (int) (g / total), (int) (bl / total));
     }
 
     private ViewOutlineProvider rounded(int radiusU) {
@@ -287,6 +400,7 @@ public class MainActivity extends Activity {
         t.setTag(bg);
         t.setOnFocusChangeListener((v, focused) -> {
             stylePill(t, focused);
+            if (focused) fadeGlowOut();
             t.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(150).start();
         });
         t.setOnClickListener(v -> action.run());

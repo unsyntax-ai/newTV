@@ -61,8 +61,9 @@ header .l{flex:1}
 #approw{position:absolute;left:0;bottom:44px;display:flex;gap:18px}
 .ic{width:64px;height:64px;border-radius:14px;background:#1c1c1e;display:flex;align-items:center;justify-content:center;
   font-weight:700;font-size:13px;overflow:hidden;position:relative;outline:none;
-  transition:width .24s cubic-bezier(.2,.8,.2,1)}
-.ic.focus{width:114px;box-shadow:inset 0 0 0 3px rgba(255,255,255,.95)}
+  transition:width .42s cubic-bezier(.34,1.5,.64,1),transform .42s}
+.ic.focus{width:138px;background-image:linear-gradient(135deg,rgba(255,255,255,.4),rgba(255,255,255,.08) 60%,transparent);
+  box-shadow:inset 0 0 0 2px rgba(255,255,255,.6),0 0 60px 14px var(--aura,transparent)}
 .hint{position:fixed;left:12px;bottom:10px;font:12px var(--font);color:#666}
 </style>
 </head>
@@ -82,14 +83,16 @@ header .l{flex:1}
 const $=s=>document.querySelector(s);
 // The six apps. The real launcher shows each app's own icon (square) and banner (selected).
 const ROW=[["YouTube","#ff0033"],["NetMirror","#e50914"],["JioSphere","#0a6cff"],["FastScreen","#19b5a5"],["Downloader","#f59e0b"],["Play Store","#34a853"]];
-ROW.forEach(a=>{const d=document.createElement("div");d.className="ic";d.style.background=a[1];d.textContent=a[0].slice(0,2);$("#approw").append(d)});
+ROW.forEach(a=>{const d=document.createElement("div");d.className="ic";d.style.background=a[1];d.dataset.color=a[1];d.textContent=a[0].slice(0,2);$("#approw").append(d)});
 
 // Focus: pills on the first row, app icons on the second.
 const rows=()=>[[...document.querySelectorAll("[data-pill]")],[...document.querySelectorAll("#approw .ic")]];
-let r=0,c=1;
+let r=1,c=0;
 function focus(){document.querySelectorAll(".focus").forEach(e=>e.classList.remove("focus"));
   const R=rows();r=Math.max(0,Math.min(r,R.length-1));c=Math.max(0,Math.min(c,R[r].length-1));
-  R[r][c].classList.add("focus")}
+  const e=R[r][c];e.classList.add("focus");
+  const col=e.dataset.color||"rgba(0,0,0,0)";document.documentElement.style.setProperty("--glow",col+"88");
+  document.documentElement.style.setProperty("--aura",col+"cc")}
 addEventListener("keydown",e=>{const k={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];if(!k)return;e.preventDefault();r+=k[0];c+=k[1];focus()});
 focus();
 
