@@ -11,6 +11,12 @@ create table if not exists public.photos (
 
 alter table public.photos enable row level security;
 
+-- Newer Supabase projects do not give API access to new tables by default. Read for the TV (anon),
+-- full access for the signed-in admin; the policies below still decide who can actually do what.
+grant usage on schema public to anon, authenticated;
+grant select on public.photos to anon;
+grant select, insert, update, delete on public.photos to authenticated;
+
 -- The TV reads with the public (anon) key, so anyone can read the list.
 drop policy if exists "photos are readable" on public.photos;
 create policy "photos are readable" on public.photos

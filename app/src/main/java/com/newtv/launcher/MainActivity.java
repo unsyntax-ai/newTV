@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     private static final int ICON_RADIUS = 12;
     private static final int ICON_GAP = 16;
     private static final float REST_SATURATION = 0.58f;   // resting apps are a little muted
+    private static final float REST_ICON_ALPHA = 0.62f;     // how much of the icon shows through the clear glass
     private static final float SELECTED_SATURATION = 1.22f; // the selected app is richer than its artwork
 
     private static final int COLUMNS = 6;          // All apps grid: 6 columns of 16:9 tiles
@@ -454,7 +455,12 @@ public class MainActivity extends Activity {
         FrameLayout tile = new FrameLayout(this);
         tile.setFocusable(true);
         tile.setClickable(true);
-        tile.setBackgroundColor(0xFF1C1C1E);
+        // Resting: clear glass, with the icon showing through it. Selected: solid, with the artwork.
+        final GradientDrawable clearGlass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x3DFFFFFF, 0x0DFFFFFF});
+        clearGlass.setCornerRadius(u(ICON_RADIUS));
+        clearGlass.setStroke(Math.max(1, u(1)), 0x59FFFFFF);
+        tile.setBackground(clearGlass);
         tile.setOutlineProvider(rounded(ICON_RADIUS));
         tile.setClipToOutline(true);
 
@@ -465,6 +471,7 @@ public class MainActivity extends Activity {
         ColorMatrix muted = new ColorMatrix();
         muted.setSaturation(REST_SATURATION);
         square.setColorFilter(new ColorMatrixColorFilter(muted));
+        square.setAlpha(REST_ICON_ALPHA);
         tile.addView(square, new FrameLayout.LayoutParams(-1, -1));
 
         ImageView wide = new ImageView(this);
@@ -512,7 +519,8 @@ public class MainActivity extends Activity {
             });
             v.setTag(a);
             a.start();
-            square.animate().alpha(focused ? 0f : 1f).setDuration(260).start();
+            square.animate().alpha(focused ? 0f : REST_ICON_ALPHA).setDuration(260).start();
+            tile.setBackground(focused ? new android.graphics.drawable.ColorDrawable(0xFF1C1C1E) : clearGlass);
             wide.animate().alpha(focused ? 1f : 0f).setDuration(260).start();
             tile.setForeground(focused ? glass : null);
             if (focused) setGlow(app.accent);
