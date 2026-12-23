@@ -46,11 +46,11 @@ import java.util.Set;
  * The TV only downloads: it never uploads anything.
  */
 final class PhotoFrame extends FrameLayout {
-    static final int WALL_W = 565;   // the photo lane (two thirds of the wall); the round clock has the third to its right
+    static final int WALL_W = 524;   // the photo lane (two thirds of the wall); the round clock has the third to its right
     static final int WALL_H = 314;
     private static final int ZONES = 2;   // two frame views take turns in the same centred spot (a photo fades out as the next fades in)
-    private static final int BOX_W = 520;   // largest frame, in layout units (frames grow 6% as they live)
-    private static final int BOX_H = 296;
+    private static final int BOX_W = 480;   // largest frame, in layout units (frames grow 6% as they live)
+    private static final int BOX_H = 297;
     private static final long STEP_MS = 13_000;   // the next photo fades in as the previous one starts its 2 s fade out
     private static final long LIFE_MS = 15_000;   // 1 s fade in, 9 s full colour, 3 s to black and white, 2 s fade out
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33

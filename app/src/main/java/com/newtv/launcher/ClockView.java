@@ -33,6 +33,7 @@ final class ClockView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile String temperature = "";
     private volatile String condition = "";
+    private final Typeface sansMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private int inkRgb = 0xFFFFFF;
     private boolean light;
 
@@ -50,7 +51,7 @@ final class ClockView extends View {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             invalidate();
-            postDelayed(this, 1000 - System.currentTimeMillis() % 1000);
+            postDelayed(this, 33);   // the hands sweep, no ticking
         }
     };
     private final Runnable weather = this::fetchWeather;
@@ -172,9 +173,9 @@ final class ClockView extends View {
         }
 
         // Hands (behind the words).
-        float h = now.get(Calendar.HOUR) + now.get(Calendar.MINUTE) / 60f;
-        float m = now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f;
-        float s = now.get(Calendar.SECOND);
+        float s = now.get(Calendar.SECOND) + now.get(Calendar.MILLISECOND) / 1000f;
+        float m = now.get(Calendar.MINUTE) + s / 60f;
+        float h = now.get(Calendar.HOUR) + m / 60f;
         hand(canvas, cx, cy, h * 30f, r * 0.5f, 0f, 4.2f * unit, ink(0xFF));
         hand(canvas, cx, cy, m * 6f, r * 0.78f, 0f, 3f * unit, ink(0xFF));
         hand(canvas, cx, cy, s * 6f, r * 0.82f, r * 0.16f, 1.4f * unit, 0xFFFF453A);
@@ -183,17 +184,17 @@ final class ClockView extends View {
         paint.setStyle(Paint.Style.FILL);
         if (!light) paint.setShadowLayer(3 * unit, 0, unit, 0xCC000000);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTypeface(bold);
-        paint.setLetterSpacing(0.18f);
+        paint.setTypeface(sansMedium);
+        paint.setLetterSpacing(0.04f);
         paint.setColor(ink(0xCC));
         paint.setTextSize(10.5f * unit);
-        canvas.drawText(now.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.ENGLISH).toUpperCase(Locale.ENGLISH),
+        canvas.drawText(now.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.ENGLISH),
                 cx, cy - r * 0.50f, paint);
-        paint.setLetterSpacing(0.04f);
+        paint.setLetterSpacing(0.01f);
         paint.setColor(ink(0xFF));
-        paint.setTextSize(15f * unit);
+        paint.setTextSize(16f * unit);
         canvas.drawText(now.get(Calendar.DAY_OF_MONTH) + " "
-                + now.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.ENGLISH).toUpperCase(Locale.ENGLISH),
+                + now.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.ENGLISH),
                 cx, cy - r * 0.28f, paint);
 
         paint.setLetterSpacing(0f);
@@ -204,7 +205,7 @@ final class ClockView extends View {
             paint.setTextSize(10.5f * unit);
             canvas.drawText(place, cx, cy + r * 0.52f, paint);
         } else {
-            paint.setTypeface(bold);
+            paint.setTypeface(sansMedium);
             paint.setColor(ink(0xFF));
             paint.setTextSize(21f * unit);
             canvas.drawText(t, cx, cy + r * 0.50f, paint);

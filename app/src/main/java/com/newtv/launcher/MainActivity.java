@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
     private TextView greeting;
     private PhotoFrame wall;
     private FrameSaver saver;
-    private static final long IDLE_MS = 5 * 60_000L;   // nothing pressed for 5 minutes: show the framed picture
+    private static final long IDLE_MS = 3 * 60_000L;   // nothing pressed for 3 minutes: show the framed picture
     private final android.os.Handler idleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable startIdle = () -> {
         if (this.movingPkg != null || saver == null) return;
@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
 
         LinearLayout home = new LinearLayout(this);
         home.setOrientation(LinearLayout.VERTICAL);
-        home.setPadding(u(56), u(26), u(56), 0);
+        home.setPadding(u(55), u(21), u(55), 0);
         home.setClipChildren(false);
         home.setClipToPadding(false);
         home.addView(header());
@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         appRow.setOrientation(LinearLayout.HORIZONTAL);
         appRow.setClipChildren(false);
         FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        rp.bottomMargin = u(44);
+        rp.bottomMargin = u(34);
         canvas.addView(appRow, rp);
 
         // Bottom right: Picks (videos shared by the admin) next to All apps.
@@ -224,11 +224,11 @@ public class MainActivity extends Activity {
         buttons.addView(picksButton);
         buttons.addView(allAppsButton);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        bp.bottomMargin = u(44 + 9);
+        bp.bottomMargin = u(34 + 9);
         canvas.addView(buttons, bp);
 
         // The photo lane (two frames that take turns) and, to its right, the round clock with the weather.
-        final int clockLane = 283, dial = 200;
+        final int clockLane = 324, dial = 200;   // golden ratio: photos 61.8%, clock 38.2% of the canvas
         wall = new PhotoFrame(this, unit, regular);
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(PhotoFrame.WALL_W), u(PhotoFrame.WALL_H), Gravity.TOP | Gravity.END);
         fp.topMargin = u(10);
@@ -413,19 +413,19 @@ public class MainActivity extends Activity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
 
-        greeting = text("", 9, 0x85FFFFFF, bold);
-        greeting.setLetterSpacing(0.24f);
+        greeting = text("", 10, 0xB0FFFFFF, bold);
+        greeting.setLetterSpacing(0.04f);
         left.addView(greeting);
 
         LinearLayout clockRow = new LinearLayout(this);
         clockRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextClock clock = clock("h:mm", "h:mm", 30, Color.WHITE, regular);
-        clock.setLetterSpacing(-0.035f);
+        TextClock clock = clock("h:mm", "h:mm", 34, Color.WHITE, android.graphics.Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        clock.setLetterSpacing(-0.03f);
         clock.setIncludeFontPadding(false);
         clockRow.addView(clock);
 
-        TextClock ampm = clock("a", "", 10, 0xB3FFFFFF, bold);
-        ampm.setLetterSpacing(0.1f);
+        TextClock ampm = clock("a", "", 13, 0xB3FFFFFF, android.graphics.Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        ampm.setLetterSpacing(0.02f);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
         ap.leftMargin = u(5);
         ap.topMargin = u(9);
@@ -439,9 +439,8 @@ public class MainActivity extends Activity {
         dp.topMargin = u(5);
         clockRow.addView(divider, dp);
 
-        TextClock date = clock("EEEE d MMMM", "EEEE d MMMM", 10, 0xA0FFFFFF, regular);
-        date.setAllCaps(true);
-        date.setLetterSpacing(0.16f);
+        TextClock date = clock("EEEE d MMMM", "EEEE d MMMM", 13, 0xC0FFFFFF, android.graphics.Typeface.create("sans-serif", Typeface.NORMAL));
+        date.setLetterSpacing(0.01f);
         LinearLayout.LayoutParams datep = new LinearLayout.LayoutParams(-2, -2);
         datep.topMargin = u(5);
         clockRow.addView(date, datep);
@@ -460,7 +459,7 @@ public class MainActivity extends Activity {
 
     private String greetingText() {
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        return hour < 12 ? "GOOD MORNING" : hour < 18 ? "GOOD AFTERNOON" : "GOOD EVENING";
+        return hour < 12 ? "Good Morning" : hour < 18 ? "Good Afternoon" : "Good Evening";
     }
 
     /** One press switches Wi-Fi off, the next switches it on. */
@@ -964,9 +963,9 @@ public class MainActivity extends Activity {
     }
 
     private TextView pill(String label, Runnable action, boolean fadesGlow) {
-        TextView t = text(label, 14, Color.WHITE, bold);
+        TextView t = text(label, 13, Color.WHITE, bold);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(u(24), u(10), u(24), u(10));
+        t.setPadding(u(21), u(8), u(21), u(8));
         t.setFocusable(true);
         t.setClickable(true);
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
