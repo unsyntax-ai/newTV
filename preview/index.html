@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewTV preview</title>
+<style>
+@font-face{font-family:Arimo;src:url(arimo.ttf);font-weight:400 700}
+/* Design tokens. They mirror the constants in MainActivity.java; change them here to try a look. */
+@property --glow{syntax:"<color>";inherits:true;initial-value:rgba(0,0,0,0)}
+:root{
+  --font:Arimo,Helvetica,"Helvetica Neue",Arial,sans-serif;
+  --band:#131315; --band-line:rgba(255,255,255,.07);
+  --radius:14px; --focus-scale:1.07; --gap:22px;
+  --glow:rgba(0,0,0,0);
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;overflow:hidden;font-family:var(--font);color:#fff}
+#stage{position:absolute;left:0;top:0;width:960px;height:540px;transform-origin:0 0;background:#000;overflow:hidden}
+/* Ambient glow in the colour of the focused app */
+#glow{position:absolute;inset:0;transition:--glow .45s ease;
+  background:radial-gradient(ellipse 70% 60% at 38% 52%,var(--glow),transparent 72%)}
+#root{position:absolute;inset:0;padding:26px 56px 0;display:flex;flex-direction:column}
+/* Header */
+header{display:flex;align-items:center;flex:none}
+header .l{flex:1}
+.greet{font-size:11px;letter-spacing:.24em;color:rgba(255,255,255,.52);font-weight:700;margin-left:3px}
+.clockrow{display:flex;align-items:center;margin-top:2px}
+#clock{font-size:54px;font-weight:400;letter-spacing:-.035em;line-height:1;font-variant-numeric:tabular-nums}
+#ampm{font-size:14px;font-weight:700;letter-spacing:.1em;color:rgba(255,255,255,.7);margin:20px 0 0 6px}
+.div{width:1px;height:26px;background:rgba(255,255,255,.22);margin:10px 18px 0}
+#date{font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.62);margin-top:10px;font-weight:400}
+.pill{font-size:14px;font-weight:700;padding:10px 24px;border-radius:40px;margin-left:10px;outline:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.07));
+  border:1px solid rgba(255,255,255,.12);transition:background .15s,color .15s,transform .15s}
+.pill.focus{background:#fff;color:#000;transform:scale(1.05)}
+/* Top shelf: app name and photo frame */
+.mid{flex:none;height:118px;display:flex;align-items:flex-end;padding-bottom:12px}
+#shelf{flex:1;font-size:40px;font-weight:400;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;line-height:1.1;margin-left:4px}
+#frame{width:178px;height:100px;border-radius:18px;overflow:hidden;background:#111;
+  box-shadow:0 0 0 1px rgba(255,255,255,.16),0 10px 28px rgba(0,0,0,.55)}
+#frame div{width:100%;height:100%;background-size:cover;background-position:center;transition:opacity .6s}
+/* Dock band and tiles */
+.band{flex:none;background:var(--band);border:1px solid var(--band-line);border-radius:26px;padding:14px;display:flex;gap:var(--gap)}
+.tile{position:relative;flex:1;aspect-ratio:16/9;border-radius:var(--radius);display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:19px;letter-spacing:-.01em;outline:none;
+  transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s}
+.tile::after{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .16s;
+  background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 45%);
+  box-shadow:inset 0 0 0 2.5px rgba(255,255,255,.95)}
+.tile.focus{transform:scale(var(--focus-scale));z-index:5;box-shadow:0 0 22px rgba(255,255,255,.28),0 16px 34px rgba(0,0,0,.65)}
+.tile.focus::after{opacity:1}
+.label{position:absolute;left:0;right:0;bottom:-24px;text-align:center;font-size:15px;font-weight:700;opacity:0;transition:opacity .16s;color:#fff}
+.tile.focus .label{opacity:1}
+/* Grid under the dock */
+#gridwrap{flex:1;min-height:0;overflow:hidden;padding:34px 15px 0}
+#grid{transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.row{display:flex;gap:var(--gap);margin-bottom:38px}
+.row .tile{flex:none;width:calc((100% - 3*var(--gap))/4);aspect-ratio:16/9}
+.hint{position:fixed;left:12px;bottom:10px;font:12px var(--font);color:#666}
+</style>
+</head>
+<body>
+<div id="stage"><div id="glow"></div><div id="root">
+  <header>
+    <div class="l"><div class="greet" id="greet"></div>
+      <div class="clockrow"><div id="clock"></div><div id="ampm"></div><div class="div"></div><div id="date"></div></div></div>
+    <div class="pill" data-pill>Inputs</div>
+    <div class="pill" data-pill>Wi-Fi</div>
+    <div class="pill" data-pill>Settings</div>
+  </header>
+  <div class="mid"><div id="shelf"></div><div id="frame"><div></div></div></div>
+  <div class="band" id="dock"></div>
+  <div id="gridwrap"><div id="grid"></div></div>
+</div></div>
+<div class="hint">Arrow keys move focus. Design preview only.</div>
+<script>
+// name, background, text colour, glow colour. Real tiles use each app's own banner.
+const APPS = [
+  ["Netflix","#ffffff","#e50914","#c8101a"],["Prime Video","#0a7bff","#fff","#0a7bff"],["YouTube","#f4f4f4","#111","#ff0033"],["JioHotstar","linear-gradient(120deg,#08c2ff,#7b4dff 55%,#ff0a7a)","#fff","#7b4dff"],
+  ["FanCode","linear-gradient(#ff9966,#ff6a1a)","#fff","#ff6a1a"],["Google Play","#f4f4f4","#555","#34a853"],["Xstream","linear-gradient(#5a0000,#b00000)","#fff","#b00000"],["Spotify","#1db954","#000","#1db954"],
+  ["Disney+","#0d2a8a","#fff","#2255ff"],["Chrome","#f4f4f4","#4285f4","#4285f4"],["Gallery","#6c3fb3","#fff","#8e44ad"],["Files","#e8981c","#fff","#e8981c"],
+  ["Kodi","#17b2e7","#fff","#17b2e7"],["VLC","#ff8800","#fff","#ff8800"],["Plex","#2b2b2b","#e5a00d","#e5a00d"],["Twitch","#9146ff","#fff","#9146ff"]
+];
+const DOCK_N=4, COLS=4;
+const $=s=>document.querySelector(s);
+const mk=a=>{const d=document.createElement("div");d.className="tile";d.dataset.name=a[0];d.dataset.glow=a[3];
+  d.style.background=a[1];d.style.color=a[2];d.innerHTML=a[0]+`<span class="label">${a[0]}</span>`;return d};
+APPS.slice(0,DOCK_N).forEach(a=>{const t=mk(a);t.querySelector(".label").remove();$("#dock").append(t)});
+let row;APPS.slice(DOCK_N).forEach((a,i)=>{if(i%COLS===0){row=document.createElement("div");row.className="row";$("#grid").append(row)}row.append(mk(a))});
+
+const rows=()=>[[...document.querySelectorAll("[data-pill]")],[...document.querySelectorAll("#dock .tile")],...[...document.querySelectorAll("#grid .row")].map(r=>[...r.children])];
+let r=1,c=0;
+function focus(){document.querySelectorAll(".focus").forEach(e=>e.classList.remove("focus"));
+  const R=rows();r=Math.max(0,Math.min(r,R.length-1));c=Math.max(0,Math.min(c,R[r].length-1));
+  const e=R[r][c];e.classList.add("focus");
+  if(e.dataset.name){$("#shelf").textContent=e.dataset.name;document.documentElement.style.setProperty("--glow",hexA(e.dataset.glow,.42))}
+  const g=r-1; $("#grid").style.transform=g>0?`translateY(${-(g-1)*(106+38)}px)`:"none";
+  if(g>=1) $("#grid").style.transform=`translateY(${-(g-1)*144}px)`}
+function hexA(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${n>>8&255},${n&255},${a})`}
+addEventListener("keydown",e=>{const k={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];if(!k)return;e.preventDefault();r+=k[0];c+=k[1];focus()});
+focus();
+
+const pad=n=>String(n).padStart(2,"0");
+function tick(){const d=new Date();let h=d.getHours();const pm=h>=12;h=h%12||12;
+  $("#clock").textContent=`${h}:${pad(d.getMinutes())}`;$("#ampm").textContent=pm?"PM":"AM";
+  $("#date").textContent=d.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}).replace(","," ");
+  const H=d.getHours();$("#greet").textContent=H<12?"GOOD MORNING":H<18?"GOOD AFTERNOON":"GOOD EVENING"}
+tick();setInterval(tick,10000);
+
+const PHOTOS=["linear-gradient(135deg,#ff9a8b,#ff6a88,#ff99ac)","linear-gradient(135deg,#4facfe,#00f2fe)","linear-gradient(135deg,#43e97b,#38f9d7)","linear-gradient(135deg,#fa709a,#fee140)"];
+let p=0;function photo(){$("#frame div").style.backgroundImage=PHOTOS[p++%PHOTOS.length]}photo();setInterval(photo,5000);
+
+function fit(){const s=Math.min(innerWidth/960,innerHeight/540);const st=$("#stage");
+  st.style.transform=`translate(${(innerWidth-960*s)/2}px,${(innerHeight-540*s)/2}px) scale(${s})`}
+addEventListener("resize",fit);fit();
+</script>
+</body>
+</html>
