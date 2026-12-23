@@ -51,8 +51,8 @@ final class PhotoFrame extends FrameLayout {
     private static final int ZONES = 3;
     private static final int BOX_W = 250;   // largest frame, in layout units
     private static final int BOX_H = 290;
-    private static final long STEP_MS = 6_000;    // a new photo every 6 seconds
-    private static final long LIFE_MS = 17_800;   // each photo lives for three steps
+    private static final long STEP_MS = 12_000;   // a new photo every 12 seconds
+    private static final long LIFE_MS = 36_000;   // each photo lives for three steps
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
             ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
     private static final long RELIST_MS = 10 * 60_000L;   // look for new photos every 10 minutes
