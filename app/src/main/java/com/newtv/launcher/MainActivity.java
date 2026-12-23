@@ -18,6 +18,8 @@ import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Outline;
 import android.graphics.Rect;
 import android.graphics.Typeface;
@@ -70,10 +72,11 @@ public class MainActivity extends Activity {
             "com.creative.fastscreen.tv",      // FastScreen
             "com.esaba.downloader",            // Downloader
             "com.android.vending"};            // Play Store
-    private static final int ICON = 64;            // square, like an iPhone icon
-    private static final int ICON_WIDE = 138;      // rectangle when selected; same height and corner radius
-    private static final int ICON_RADIUS = 14;
-    private static final int ICON_GAP = 18;
+    private static final int ICON = 56;            // square, like an iPhone icon
+    private static final int ICON_WIDE = 120;      // rectangle when selected; same height and corner radius
+    private static final int ICON_RADIUS = 12;
+    private static final int ICON_GAP = 16;
+    private static final float ICON_SATURATION = 0.62f;   // resting icons are a little muted
 
     private static final int COLUMNS = 6;          // All apps grid: 6 columns of 16:9 tiles
     private static final int GRID_GAP = 20;
@@ -115,6 +118,9 @@ public class MainActivity extends Activity {
     private TextView greeting;
     private TextView wifiPill;
     private TextView allAppsButton;
+    private TextView picksButton;
+    private FrameLayout picksLayer;
+    private boolean picksOpen;
     private FrameLayout canvas;
     private LinearLayout appRow;
     private View content;
@@ -177,14 +183,35 @@ public class MainActivity extends Activity {
         rp.bottomMargin = u(44);
         canvas.addView(appRow, rp);
 
+        // Bottom right: Picks (videos shared by the admin) next to All apps.
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setClipChildren(false);
+        picksButton = pill("Picks", this::openPicks);
         allAppsButton = pill("All apps", this::openAllApps);
+        buttons.addView(picksButton);
+        buttons.addView(allAppsButton);
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        bp.bottomMargin = u(44 + 12);
-        canvas.addView(allAppsButton, bp);
+        bp.bottomMargin = u(44 + 9);
+        canvas.addView(buttons, bp);
+
+        // The photo frame, top right of the canvas.
+        PhotoFrame frame = new PhotoFrame(this, unit, regular);
+        frame.setOutlineProvider(rounded(20));
+        frame.setClipToOutline(true);
+        GradientDrawable rim = new GradientDrawable();
+        rim.setColor(Color.TRANSPARENT);
+        rim.setCornerRadius(u(20));
+        rim.setStroke(Math.max(1, u(1)), 0x33FFFFFF);
+        frame.setForeground(rim);
+        FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(300), u(169), Gravity.TOP | Gravity.END);
+        fp.topMargin = u(10);
+        canvas.addView(frame, fp);
 
         content = home;
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildAllAppsLayer(), new FrameLayout.LayoutParams(-1, -1));
+        root.addView(buildPicksLayer(), new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
 
@@ -222,6 +249,7 @@ public class MainActivity extends Activity {
         // Home pressed while already home: back to the start.
         if (movingPkg != null) endMove();
         if (allOpen) closeAllApps();
+        if (picksOpen) closePicks();
         if (firstTile != null) firstTile.requestFocus();
     }
 
@@ -231,6 +259,8 @@ public class MainActivity extends Activity {
             endMove();
         } else if (allOpen) {
             closeAllApps();
+        } else if (picksOpen) {
+            closePicks();
         }
         // On the home screen itself, Back does nothing.
     }
@@ -426,6 +456,9 @@ public class MainActivity extends Activity {
         ImageView square = new ImageView(this);
         square.setImageDrawable(app.icon);
         square.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ColorMatrix muted = new ColorMatrix();
+        muted.setSaturation(ICON_SATURATION);
+        square.setColorFilter(new ColorMatrixColorFilter(muted));
         tile.addView(square, new FrameLayout.LayoutParams(-1, -1));
 
         ImageView wide = new ImageView(this);
@@ -435,7 +468,7 @@ public class MainActivity extends Activity {
         } else {
             wide.setImageDrawable(copyOf(app.icon));
             wide.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            wide.setPadding(u(34), u(6), u(34), u(6));
+            wide.setPadding(u(30), u(6), u(30), u(6));
         }
         wide.setAlpha(0f);
         tile.addView(wide, new FrameLayout.LayoutParams(-1, -1));
@@ -521,29 +554,75 @@ public class MainActivity extends Activity {
         if (allOpen) return;
         allOpen = true;
         buildAllApps(null);
-        allLayer.setVisibility(View.VISIBLE);
-        allLayer.setAlpha(0f);
-        allLayer.setScaleX(0.94f);
-        allLayer.setScaleY(0.94f);
-        allLayer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(400)
-                .setInterpolator(new OvershootInterpolator(0.8f)).start();
-        content.animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setDuration(300)
-                .withEndAction(() -> {
-                    if (allOpen) content.setVisibility(View.INVISIBLE);
-                }).start();
+        transition(allLayer, true);
     }
 
     private void closeAllApps() {
         if (!allOpen) return;
         allOpen = false;
-        content.setVisibility(View.VISIBLE);
-        content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380)
-                .setInterpolator(new OvershootInterpolator(0.8f)).start();
-        allLayer.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(280)
-                .withEndAction(() -> {
-                    if (!allOpen) allLayer.setVisibility(View.GONE);
-                }).start();
+        transition(allLayer, false);
         content.post(() -> allAppsButton.requestFocus());
+    }
+
+    // ---- Picks: videos the admin shares (the sharing itself comes later) -------------------------
+
+    private View buildPicksLayer() {
+        picksLayer = new FrameLayout(this);
+        picksLayer.setVisibility(View.GONE);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(u(56), u(28), u(56), 0);
+        page.addView(text("Picks", 26, Color.WHITE, bold));
+
+        // Empty for now. Shared videos will appear here as thumbnails and go away once watched.
+        TextView empty = text("Nothing shared yet.\nVideos shared with you will appear here, and disappear once you have watched them.",
+                15, 0x99FFFFFF, regular);
+        empty.setGravity(Gravity.CENTER);
+        empty.setLineSpacing(u(6), 1f);
+        LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(-1, 0, 1f);
+        page.addView(empty, ep);
+        picksLayer.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        return picksLayer;
+    }
+
+    private void openPicks() {
+        if (picksOpen || allOpen) return;
+        picksOpen = true;
+        fadeGlowOut();
+        transition(picksLayer, true);
+    }
+
+    private void closePicks() {
+        if (!picksOpen) return;
+        picksOpen = false;
+        transition(picksLayer, false);
+        content.post(() -> picksButton.requestFocus());
+    }
+
+    /** The iPhone-unlock move: the page rises in with a little spring while the home screen eases away. */
+    private void transition(View layer, boolean open) {
+        if (open) {
+            layer.setVisibility(View.VISIBLE);
+            layer.setAlpha(0f);
+            layer.setScaleX(0.94f);
+            layer.setScaleY(0.94f);
+            layer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(400)
+                    .setInterpolator(new OvershootInterpolator(0.8f)).start();
+            content.animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setDuration(300)
+                    .withEndAction(() -> {
+                        if (allOpen || picksOpen) content.setVisibility(View.INVISIBLE);
+                    }).start();
+        } else {
+            content.setVisibility(View.VISIBLE);
+            content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380)
+                    .setInterpolator(new OvershootInterpolator(0.8f)).start();
+            layer.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(280)
+                    .withEndAction(() -> {
+                        boolean stillOpen = layer == allLayer ? allOpen : picksOpen;
+                        if (!stillOpen) layer.setVisibility(View.GONE);
+                    }).start();
+        }
     }
 
     /** Rebuilds the grid. The tile of [focusPkg] (or the first tile) gets focus. */
