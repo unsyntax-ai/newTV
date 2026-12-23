@@ -128,6 +128,25 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
 
     private TextView greeting;
+    private PhotoFrame wall;
+    private FrameSaver saver;
+    private static final long IDLE_MS = 5 * 60_000L;   // nothing pressed for 5 minutes: show the framed picture
+    private final android.os.Handler idleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable startIdle = () -> {
+        if (this.movingPkg != null || saver == null) return;
+        saver.start();
+        if (saver.isRunning()) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    };
+
+    private void resetIdle() {
+        idleHandler.removeCallbacks(startIdle);
+        idleHandler.postDelayed(startIdle, IDLE_MS);
+    }
+
+    private void endIdle() {
+        if (saver != null && saver.isRunning()) saver.stop();
+        getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
     private TextView wifiPill;
     private TextView allAppsButton;
     private TextView picksButton;
@@ -209,21 +228,24 @@ public class MainActivity extends Activity {
         canvas.addView(buttons, bp);
 
         // The photo lane (two frames that take turns) and, to its right, the round clock with the weather.
-        final int clockLane = 192, gap = 16;
-        PhotoFrame wall = new PhotoFrame(this, unit, regular);
+        final int clockLane = 283, dial = 200;
+        wall = new PhotoFrame(this, unit, regular);
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(PhotoFrame.WALL_W), u(PhotoFrame.WALL_H), Gravity.TOP | Gravity.END);
         fp.topMargin = u(10);
-        fp.rightMargin = u(clockLane + gap);
+        fp.rightMargin = u(clockLane);
         canvas.addView(wall, fp);
         ClockView roundClock = new ClockView(this, unit, regular, bold);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(u(clockLane), u(clockLane), Gravity.TOP | Gravity.END);
-        cp.topMargin = u(10 + (PhotoFrame.WALL_H - clockLane) / 2);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(u(dial), u(dial), Gravity.TOP | Gravity.END);
+        cp.rightMargin = u((clockLane - dial) / 2);
+        cp.topMargin = u(10 + (PhotoFrame.WALL_H - dial) / 2);
         canvas.addView(roundClock, cp);
 
         content = home;
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildAllAppsLayer(), new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildPicksLayer(), new FrameLayout.LayoutParams(-1, -1));
+        saver = new FrameSaver(this, unit, () -> wall.photos());
+        root.addView(saver, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
 
@@ -238,6 +260,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        resetIdle();
         greeting.setText(greetingText());
         refreshApps();
         registerReceiver(wifiReceiver, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));
@@ -251,6 +274,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        idleHandler.removeCallbacks(startIdle);
+        endIdle();
         unregisterReceiver(wifiReceiver);
         super.onPause();
     }
@@ -258,6 +283,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        endIdle();
+        resetIdle();
         // Home pressed while already home: back to the start.
         if (movingPkg != null) endMove();
         // The Home key always lands on the first favourite (YouTube), whatever was open.
@@ -282,6 +309,14 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (saver != null && saver.isRunning()) {   // any key wakes the home screen; that key does nothing else
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                endIdle();
+                resetIdle();
+            }
+            return true;
+        }
+        resetIdle();
         if (movingPkg != null) {
             int key = e.getKeyCode();
             boolean ours = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
