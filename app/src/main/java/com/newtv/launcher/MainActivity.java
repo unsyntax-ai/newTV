@@ -1,8 +1,10 @@
 package com.newtv.launcher;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -30,6 +32,7 @@ public class MainActivity extends Activity {
     private Typeface regular;
     private Typeface bold;
     private TextView greeting;
+    private TextView wifiPill;
     private FrameLayout canvas;
 
     @Override
@@ -54,10 +57,26 @@ public class MainActivity extends Activity {
         setContentView(content);
     }
 
+    // The Wi-Fi pill turns red the moment Wi-Fi goes off and normal when it comes back.
+    private final BroadcastReceiver wifiReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            showWifiState();
+        }
+    };
+
     @Override
     protected void onResume() {
         super.onResume();
         greeting.setText(greetingText());
+        registerReceiver(wifiReceiver, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));
+        showWifiState();
+    }
+
+    @Override
+    protected void onPause() {
+        unregisterReceiver(wifiReceiver);
+        super.onPause();
     }
 
     // This is the home screen: Back does nothing.
@@ -112,10 +131,10 @@ public class MainActivity extends Activity {
         bar.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
 
         bar.addView(pill("Inputs", () -> open(new Intent("com.android.tv.action.VIEW_INPUTS"))));
-        TextView wifi = pill("Wi-Fi", this::toggleWifi);
-        bar.addView(wifi);
+        wifiPill = pill("Wi-Fi", this::toggleWifi);
+        bar.addView(wifiPill);
         bar.addView(pill("Settings", () -> open(new Intent(Settings.ACTION_SETTINGS))));
-        wifi.requestFocus();
+        wifiPill.requestFocus();
         return bar;
     }
 
@@ -149,9 +168,9 @@ public class MainActivity extends Activity {
         bg.setCornerRadius(u(40));
         bg.setStroke(Math.max(1, u(1)), 0x1FFFFFFF);
         t.setBackground(bg);
+        t.setTag(bg);
         t.setOnFocusChangeListener((v, focused) -> {
-            bg.setColors(focused ? new int[]{Color.WHITE, Color.WHITE} : new int[]{0x24FFFFFF, 0x12FFFFFF});
-            t.setTextColor(focused ? Color.BLACK : Color.WHITE);
+            stylePill(t, focused);
             t.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(150).start();
         });
         t.setOnClickListener(v -> action.run());
@@ -159,6 +178,30 @@ public class MainActivity extends Activity {
         p.leftMargin = u(10);
         t.setLayoutParams(p);
         return t;
+    }
+
+    /** Idle, focused, and "alert" (an activated pill is red: used for Wi-Fi when it is off). */
+    private void stylePill(TextView t, boolean focused) {
+        GradientDrawable bg = (GradientDrawable) t.getTag();
+        boolean alert = t.isActivated();
+        if (alert) {
+            bg.setColors(focused ? new int[]{0xFFFF453A, 0xFFFF453A} : new int[]{0x4DFF453A, 0x33FF453A});
+            bg.setStroke(Math.max(1, u(1)), focused ? 0xFFFF453A : 0x80FF453A);
+            t.setTextColor(focused ? Color.WHITE : 0xFFFF6A60);
+        } else {
+            bg.setColors(focused ? new int[]{Color.WHITE, Color.WHITE} : new int[]{0x24FFFFFF, 0x12FFFFFF});
+            bg.setStroke(Math.max(1, u(1)), 0x1FFFFFFF);
+            t.setTextColor(focused ? Color.BLACK : Color.WHITE);
+        }
+    }
+
+    private void showWifiState() {
+        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wifi == null || wifiPill == null) return;
+        int state = wifi.getWifiState();
+        boolean off = state == WifiManager.WIFI_STATE_DISABLED || state == WifiManager.WIFI_STATE_DISABLING;
+        wifiPill.setActivated(off);
+        stylePill(wifiPill, wifiPill.isFocused());
     }
 
     private TextClock clock(String f12, String f24, int sizeU, int color, Typeface face) {
