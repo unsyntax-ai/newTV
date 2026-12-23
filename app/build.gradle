@@ -15,6 +15,11 @@ android {
         versionName '2.0'
     }
 
+    lint {
+        // Sideloaded, never published to Google Play, so its target-version rule does not apply.
+        disable 'ExpiredTargetSdkVersion', 'OldTargetApi'
+    }
+
     buildTypes {
         release {
             minifyEnabled true
