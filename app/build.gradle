@@ -9,8 +9,9 @@ android {
     defaultConfig {
         applicationId 'com.newtv.launcher'
         minSdk 26
-        targetSdk 35
-        versionCode 20
+        // Android 10+ blocks apps from switching Wi-Fi; apps built for Android 9 may.
+        targetSdk 28
+        versionCode 21
         versionName '2.0'
     }
 
