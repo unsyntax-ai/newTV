@@ -3,6 +3,8 @@
     <!-- No internet, no accessibility, no notification access. Wi-Fi permissions are for the Wi-Fi button. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Lets the long-press menu offer Uninstall; the system still asks you to confirm. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 

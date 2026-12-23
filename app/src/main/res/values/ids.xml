@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Key for the App stored on each All apps tile. -->
+    <item name="tile_app" type="id" />
+</resources>

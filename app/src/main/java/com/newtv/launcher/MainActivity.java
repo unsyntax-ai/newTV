@@ -1,58 +1,141 @@
 package com.newtv.launcher;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.view.animation.OvershootInterpolator;
-import android.view.animation.LinearInterpolator;
-import android.graphics.Rect;
-import android.graphics.Canvas;
-import android.graphics.Bitmap;
-import android.animation.ArgbEvaluator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.Animator;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewOutlineProvider;
+import android.view.Window;
+import android.view.animation.LinearInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextClock;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
- * NewTV home screen. For now: the header (greeting, clock, date and three pills) over a blank canvas.
+ * NewTV home screen: a header, a row of six favourite apps, and an All apps screen.
  *
  * All sizes are in "units": 1/960 of the screen width, so the layout looks the same on any TV.
  * The values mirror the design tokens in preview/index.html.
  */
 public class MainActivity extends Activity {
+
+    // ---- design values -------------------------------------------------------------------------
+
+    // The six favourites at the bottom left, in this order. Apps that are not installed are skipped.
+    private static final String[] ROW = {
+            "com.google.android.youtube.tv",   // YouTube
+            "app.netmirror.newtv",             // NetMirror
+            "com.jio.web.androidtv",           // JioSphere
+            "com.creative.fastscreen.tv",      // FastScreen
+            "com.esaba.downloader",            // Downloader
+            "com.android.vending"};            // Play Store
+    private static final int ICON = 64;            // square, like an iPhone icon
+    private static final int ICON_WIDE = 138;      // rectangle when selected; same height and corner radius
+    private static final int ICON_RADIUS = 14;
+    private static final int ICON_GAP = 18;
+
+    private static final int COLUMNS = 6;          // All apps grid: 6 columns of 16:9 tiles
+    private static final int GRID_GAP = 20;
+    private static final int TILE_RADIUS = 12;
+
+    private static final int WASH_RADIUS = 620;    // faint colour across the canvas
+    private static final int WASH_ALPHA = 0x3A;
+    private static final int AURA_BLUR = 40;       // soft edge of the light behind the selected app
+    private static final int AURA_GROW = 16;       // how far the light reaches past the tile
+    private static final int AURA_ALPHA = 0x66;
+
+    private static final class App {
+        final String pkg;
+        final String label;
+        final Intent launch;
+        final Drawable icon;
+        final Drawable banner;
+        final int accent;
+        final boolean system;
+
+        App(String pkg, String label, Intent launch, Drawable icon, Drawable banner, int accent, boolean system) {
+            this.pkg = pkg;
+            this.label = label;
+            this.launch = launch;
+            this.icon = icon;
+            this.banner = banner;
+            this.accent = accent;
+            this.system = system;
+        }
+    }
+
+    // ---- state ---------------------------------------------------------------------------------
+
     private float unit;
     private Typeface regular;
     private Typeface bold;
+    private SharedPreferences prefs;
+
     private TextView greeting;
     private TextView wifiPill;
+    private TextView allAppsButton;
+    private FrameLayout canvas;
+    private LinearLayout appRow;
+    private View content;
     private View firstTile;
+
+    private FrameLayout allLayer;
+    private LinearLayout allGrid;
+    private ScrollView allScroll;
+    private TextView allHint;
+    private boolean allOpen;
+    private String movingPkg;
+
+    private List<App> apps = new ArrayList<>();
+    private final Map<String, Integer> accentCache = new HashMap<>();
+
     private GradientDrawable washDrawable;
-    private GradientDrawable auraDrawable;
+    private AuraView aura;
     private ValueAnimator glowAnim;
     private int glowColor;
-    private FrameLayout canvas;
+
+    // ---- life cycle ----------------------------------------------------------------------------
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,32 +143,48 @@ public class MainActivity extends Activity {
         unit = getResources().getDisplayMetrics().widthPixels / 960f;
         regular = getResources().getFont(R.font.arimo_regular);
         bold = getResources().getFont(R.font.arimo_bold);
+        prefs = getSharedPreferences("home", MODE_PRIVATE);
         getWindow().getDecorView().setBackgroundColor(Color.BLACK);
 
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(u(56), u(26), u(56), 0);
-        content.setClipChildren(false);
-        content.setClipToPadding(false);
-        content.addView(header());
-
-        // The blank canvas under the header. Everything else on the home screen goes in here.
-        canvas = new FrameLayout(this);
-        canvas.setClipChildren(false);
-        content.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1f));
-        buildAppRow();
-
-        // Behind everything: the colour wash across the canvas, then the tighter aura.
         FrameLayout root = new FrameLayout(this);
-        washDrawable = radial(WASH_RADIUS);
-        auraDrawable = radial(AURA_RADIUS);
+
+        // Behind everything: a faint colour wash across the canvas, then the soft light behind the selection.
+        washDrawable = new GradientDrawable();
+        washDrawable.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        washDrawable.setGradientRadius(u(WASH_RADIUS));
+        washDrawable.setColors(new int[]{0, 0});
         View wash = new View(this);
         wash.setBackground(washDrawable);
-        View aura = new View(this);
-        aura.setBackground(auraDrawable);
         root.addView(wash, new FrameLayout.LayoutParams(-1, -1));
+        aura = new AuraView(this, u(AURA_BLUR));
         root.addView(aura, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout home = new LinearLayout(this);
+        home.setOrientation(LinearLayout.VERTICAL);
+        home.setPadding(u(56), u(26), u(56), 0);
+        home.setClipChildren(false);
+        home.setClipToPadding(false);
+        home.addView(header());
+
+        // The canvas under the header: the app row bottom left, the All apps button bottom right.
+        canvas = new FrameLayout(this);
+        canvas.setClipChildren(false);
+        home.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1f));
+        appRow = new LinearLayout(this);
+        appRow.setOrientation(LinearLayout.HORIZONTAL);
+        appRow.setClipChildren(false);
+        FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        rp.bottomMargin = u(44);
+        canvas.addView(appRow, rp);
+
+        allAppsButton = pill("All apps", this::openAllApps);
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        bp.bottomMargin = u(44 + 12);
+        canvas.addView(allAppsButton, bp);
+
+        content = home;
+        root.addView(home, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(buildAllAppsLayer(), new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
 
@@ -101,9 +200,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         greeting.setText(greetingText());
-        if (firstTile != null) firstTile.requestFocus();   // YouTube is selected on arrival
+        refreshApps();
         registerReceiver(wifiReceiver, new IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION));
         showWifiState();
+        if (allOpen) {
+            buildAllApps(null);
+        } else if (firstTile != null) {
+            firstTile.requestFocus();   // YouTube is selected on arrival
+        }
     }
 
     @Override
@@ -112,9 +216,109 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
-    // This is the home screen: Back does nothing.
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // Home pressed while already home: back to the start.
+        if (movingPkg != null) endMove();
+        if (allOpen) closeAllApps();
+        if (firstTile != null) firstTile.requestFocus();
+    }
+
     @Override
     public void onBackPressed() {
+        if (movingPkg != null) {
+            endMove();
+        } else if (allOpen) {
+            closeAllApps();
+        }
+        // On the home screen itself, Back does nothing.
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (movingPkg != null) {
+            int key = e.getKeyCode();
+            boolean ours = key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT
+                    || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+                    || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+                    || key == KeyEvent.KEYCODE_BACK;
+            if (ours) {
+                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                    if (key == KeyEvent.KEYCODE_DPAD_LEFT) moveBy(-1);
+                    else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) moveBy(1);
+                    else if (key == KeyEvent.KEYCODE_DPAD_UP) moveBy(-COLUMNS);
+                    else if (key == KeyEvent.KEYCODE_DPAD_DOWN) moveBy(COLUMNS);
+                    else endMove();
+                }
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(e);
+    }
+
+    // ---- apps ----------------------------------------------------------------------------------
+
+    private void refreshApps() {
+        apps = ordered(loadApps());
+        buildAppRow();
+    }
+
+    private List<App> loadApps() {
+        PackageManager pm = getPackageManager();
+        Map<String, App> byPackage = new LinkedHashMap<>();
+        String[] categories = {Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER};
+        for (String category : categories) {
+            Intent query = new Intent(Intent.ACTION_MAIN).addCategory(category);
+            for (ResolveInfo ri : pm.queryIntentActivities(query, 0)) {
+                String pkg = ri.activityInfo.packageName;
+                if (pkg.equals(getPackageName()) || byPackage.containsKey(pkg)) continue;
+                Drawable icon = ri.loadIcon(pm);
+                Drawable banner = ri.activityInfo.loadBanner(pm);
+                Intent launch = new Intent(Intent.ACTION_MAIN)
+                        .setComponent(new ComponentName(pkg, ri.activityInfo.name))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                int flags = ri.activityInfo.applicationInfo.flags;
+                boolean system = (flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                        && (flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+                Integer accent = accentCache.get(pkg);
+                if (accent == null) {
+                    accent = accent(icon);
+                    accentCache.put(pkg, accent);
+                }
+                byPackage.put(pkg, new App(pkg, String.valueOf(ri.loadLabel(pm)), launch, icon, banner,
+                        0xFF000000 | accent, system));
+            }
+        }
+        return new ArrayList<>(byPackage.values());
+    }
+
+    /** Apps in the order the user left them, then the rest A to Z. */
+    private List<App> ordered(List<App> all) {
+        final List<String> saved = new ArrayList<>(Arrays.asList(prefs.getString("order", "").split(",")));
+        Collections.sort(all, (a, b) -> {
+            int ia = saved.indexOf(a.pkg);
+            int ib = saved.indexOf(b.pkg);
+            if (ia < 0) ia = Integer.MAX_VALUE;
+            if (ib < 0) ib = Integer.MAX_VALUE;
+            if (ia != ib) return Integer.compare(ia, ib);
+            return a.label.toLowerCase(Locale.ROOT).compareTo(b.label.toLowerCase(Locale.ROOT));
+        });
+        return all;
+    }
+
+    private void saveOrder() {
+        StringBuilder sb = new StringBuilder();
+        for (App a : apps) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(a.pkg);
+        }
+        prefs.edit().putString("order", sb.toString()).apply();
+    }
+
+    private App find(String pkg) {
+        for (App a : apps) if (a.pkg.equals(pkg)) return a;
+        return null;
     }
 
     // ---- header --------------------------------------------------------------------------------
@@ -187,55 +391,30 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---- app row -------------------------------------------------------------------------------
-
-    // The six apps at the bottom left, in this order. Apps that are not installed are skipped.
-    // The first one is selected when the home screen opens.
-    private static final String[] ROW = {
-            "com.google.android.youtube.tv",   // YouTube
-            "app.netmirror.newtv",             // NetMirror
-            "com.jio.web.androidtv",           // JioSphere
-            "com.creative.fastscreen.tv",      // FastScreen
-            "com.esaba.downloader",            // Downloader
-            "com.android.vending"};            // Play Store
-    private static final int ICON = 64;               // square size, like an iPhone icon
-    private static final int ICON_WIDE = 138;         // the rectangle when selected, same height
-    private static final int ICON_RADIUS = 14;        // kept the same when it widens
-    private static final int ICON_GAP = 18;
-    private static final int WASH_RADIUS = 620;       // colour across the canvas
-    private static final int AURA_RADIUS = 150;       // light right behind the selected app
-
-    private void buildAppRow() {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setClipChildren(false);
-        for (String pkg : ROW) {
-            View tile = appTile(pkg);
-            if (tile == null) continue;
-            row.addView(tile);
-            if (firstTile == null) firstTile = tile;
-        }
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
-        p.bottomMargin = u(44);
-        canvas.addView(row, p);
+    private void showWifiState() {
+        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wifi == null || wifiPill == null) return;
+        int state = wifi.getWifiState();
+        boolean off = state == WifiManager.WIFI_STATE_DISABLED || state == WifiManager.WIFI_STATE_DISABLING;
+        wifiPill.setActivated(off);
+        stylePill(wifiPill, wifiPill.isFocused());
     }
 
-    private View appTile(String pkg) {
-        PackageManager pm = getPackageManager();
-        Intent launch = pm.getLeanbackLaunchIntentForPackage(pkg);
-        if (launch == null) launch = pm.getLaunchIntentForPackage(pkg);
-        if (launch == null) return null;
-        Drawable icon;
-        Drawable banner;
-        try {
-            icon = pm.getApplicationIcon(pkg);
-            banner = pm.getApplicationBanner(pkg);
-        } catch (PackageManager.NameNotFoundException e) {
-            return null;
-        }
-        final Intent intent = launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        final int accent = 0xFF000000 | accent(icon);
+    // ---- favourites row ------------------------------------------------------------------------
 
+    private void buildAppRow() {
+        appRow.removeAllViews();
+        firstTile = null;
+        for (String pkg : ROW) {
+            App app = find(pkg);
+            if (app == null) continue;
+            View tile = rowTile(app);
+            appRow.addView(tile);
+            if (firstTile == null) firstTile = tile;
+        }
+    }
+
+    private View rowTile(App app) {
         FrameLayout tile = new FrameLayout(this);
         tile.setFocusable(true);
         tile.setClickable(true);
@@ -245,28 +424,23 @@ public class MainActivity extends Activity {
 
         // Square: the app icon. Wide: its banner, or the icon centred on a card.
         ImageView square = new ImageView(this);
-        square.setImageDrawable(icon);
+        square.setImageDrawable(app.icon);
         square.setScaleType(ImageView.ScaleType.CENTER_CROP);
         tile.addView(square, new FrameLayout.LayoutParams(-1, -1));
 
         ImageView wide = new ImageView(this);
-        if (banner != null) {
-            wide.setImageDrawable(banner);
+        if (app.banner != null) {
+            wide.setImageDrawable(app.banner);
             wide.setScaleType(ImageView.ScaleType.CENTER_CROP);
         } else {
-            wide.setImageDrawable(icon.getConstantState() != null ? icon.getConstantState().newDrawable() : icon);
+            wide.setImageDrawable(copyOf(app.icon));
             wide.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             wide.setPadding(u(34), u(6), u(34), u(6));
         }
         wide.setAlpha(0f);
         tile.addView(wide, new FrameLayout.LayoutParams(-1, -1));
 
-        // Liquid glass on selection: a bright sheen from the top left and a thin light rim.
-        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF});
-        glass.setCornerRadius(u(ICON_RADIUS));
-        glass.setStroke(Math.max(2, u(2)), 0x99FFFFFF);
-
+        GradientDrawable glass = glass(ICON_RADIUS);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(u(ICON), u(ICON));
         lp.rightMargin = u(ICON_GAP);
         tile.setLayoutParams(lp);
@@ -286,7 +460,7 @@ public class MainActivity extends Activity {
                 v.getLayoutParams().width = Math.round(from + (to - from) * spring.getInterpolation(t));
                 v.setScaleY(1f - 0.06f * (float) Math.sin(Math.PI * t));
                 v.requestLayout();
-                if (focused) moveGlow(v);
+                if (focused) moveGlow(v, ICON_RADIUS);
             });
             a.addListener(new AnimatorListenerAdapter() {
                 @Override
@@ -299,27 +473,268 @@ public class MainActivity extends Activity {
             square.animate().alpha(focused ? 0f : 1f).setDuration(260).start();
             wide.animate().alpha(focused ? 1f : 0f).setDuration(260).start();
             tile.setForeground(focused ? glass : null);
-            if (focused) setGlow(accent);
+            if (focused) setGlow(app.accent);
         });
-        tile.setOnClickListener(v -> open(intent));
+        tile.setOnClickListener(v -> open(app.launch));
         return tile;
     }
 
-    // ---- glow: the aura behind the selected app and the colour washing across the canvas -------
+    // ---- All apps ------------------------------------------------------------------------------
 
-    private GradientDrawable radial(int radiusU) {
-        GradientDrawable g = new GradientDrawable();
-        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
-        g.setGradientRadius(u(radiusU));
-        g.setColors(new int[]{0, 0});
-        return g;
+    private View buildAllAppsLayer() {
+        allLayer = new FrameLayout(this);
+        allLayer.setVisibility(View.GONE);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(u(56), u(28), u(56), 0);
+        page.setClipChildren(false);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("All apps", 26, Color.WHITE, bold);
+        head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        allHint = text("", 13, 0xB3FFFFFF, regular);
+        head.addView(allHint);
+        page.addView(head);
+
+        allGrid = new LinearLayout(this);
+        allGrid.setOrientation(LinearLayout.VERTICAL);
+        allGrid.setClipChildren(false);
+        allScroll = new ScrollView(this);
+        allScroll.setClipChildren(false);
+        allScroll.setClipToPadding(false);
+        allScroll.setVerticalScrollBarEnabled(false);
+        allScroll.setPadding(u(14), u(30), u(14), u(40));
+        allScroll.addView(allGrid);
+        // The light behind the selection follows the grid as it scrolls.
+        allScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            View focus = getCurrentFocus();
+            if (allOpen && focus != null && focus.getTag(R.id.tile_app) != null) moveGlow(focus, TILE_RADIUS);
+        });
+        page.addView(allScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        allLayer.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        return allLayer;
     }
+
+    private void openAllApps() {
+        if (allOpen) return;
+        allOpen = true;
+        buildAllApps(null);
+        allLayer.setVisibility(View.VISIBLE);
+        allLayer.setAlpha(0f);
+        allLayer.setScaleX(0.94f);
+        allLayer.setScaleY(0.94f);
+        allLayer.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(400)
+                .setInterpolator(new OvershootInterpolator(0.8f)).start();
+        content.animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setDuration(300)
+                .withEndAction(() -> {
+                    if (allOpen) content.setVisibility(View.INVISIBLE);
+                }).start();
+    }
+
+    private void closeAllApps() {
+        if (!allOpen) return;
+        allOpen = false;
+        content.setVisibility(View.VISIBLE);
+        content.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380)
+                .setInterpolator(new OvershootInterpolator(0.8f)).start();
+        allLayer.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(280)
+                .withEndAction(() -> {
+                    if (!allOpen) allLayer.setVisibility(View.GONE);
+                }).start();
+        content.post(() -> allAppsButton.requestFocus());
+    }
+
+    /** Rebuilds the grid. The tile of [focusPkg] (or the first tile) gets focus. */
+    private void buildAllApps(String focusPkg) {
+        allGrid.removeAllViews();
+        int tileW = (960 - 2 * 56 - 2 * 14 - (COLUMNS - 1) * GRID_GAP) / COLUMNS;
+        int tileH = tileW * 9 / 16;
+        LinearLayout row = null;
+        View toFocus = null;
+        for (int i = 0; i < apps.size(); i++) {
+            App app = apps.get(i);
+            if (i % COLUMNS == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setClipChildren(false);
+                allGrid.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setClipChildren(false);
+            TextView name = text(app.label, 13, 0xB3FFFFFF, regular);
+            name.setGravity(Gravity.CENTER);
+            name.setSingleLine();
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setPadding(0, u(9), 0, 0);
+            View tile = gridTile(app, tileW, tileH, name);
+            cell.addView(tile);
+            cell.addView(name, new LinearLayout.LayoutParams(u(tileW), -2));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
+            cp.rightMargin = (i % COLUMNS) < COLUMNS - 1 ? u(GRID_GAP) : 0;
+            cp.bottomMargin = u(20);
+            row.addView(cell, cp);
+            if (toFocus == null || app.pkg.equals(focusPkg)) {
+                if (toFocus == null || focusPkg != null) toFocus = tile;
+            }
+        }
+        final View target = toFocus;
+        if (target != null) allGrid.post(target::requestFocus);
+        updateHint();
+    }
+
+    private View gridTile(App app, int widthU, int heightU, TextView name) {
+        ImageView v = new ImageView(this);
+        v.setFocusable(true);
+        v.setClickable(true);
+        v.setLongClickable(true);
+        v.setTag(R.id.tile_app, app);
+        v.setContentDescription(app.label);
+        if (app.banner != null) {
+            v.setImageDrawable(app.banner);
+            v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            v.setBackgroundColor(0xFF1C1C1E);
+        } else {
+            // No banner: the icon on a card tinted from the icon.
+            v.setImageDrawable(copyOf(app.icon));
+            v.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            v.setPadding(u(widthU * 3 / 10), u(heightU / 6), u(widthU * 3 / 10), u(heightU / 6));
+            v.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{darken(app.accent, 0.6f), darken(app.accent, 0.32f)}));
+        }
+        v.setOutlineProvider(rounded(TILE_RADIUS));
+        v.setClipToOutline(true);
+        v.setLayoutParams(new LinearLayout.LayoutParams(u(widthU), u(heightU)));
+
+        GradientDrawable glass = glass(TILE_RADIUS);
+        boolean moving = app.pkg.equals(movingPkg);
+        v.setOnFocusChangeListener((view, focused) -> {
+            float scale = focused ? (app.pkg.equals(movingPkg) ? 1.14f : 1.08f) : 1f;
+            view.animate().scaleX(scale).scaleY(scale).setDuration(260)
+                    .setInterpolator(new OvershootInterpolator(1.4f))
+                    .setUpdateListener(an -> {
+                        if (focused) moveGlow(view, TILE_RADIUS);
+                    }).start();
+            view.setForeground(focused ? glass : null);
+            name.animate().alpha(1f).setDuration(120).start();
+            name.setTextColor(focused ? Color.WHITE : 0xB3FFFFFF);
+            name.setTypeface(focused ? bold : regular);
+            if (focused) {
+                setGlow(app.accent);
+                moveGlow(view, TILE_RADIUS);
+            }
+        });
+        if (moving) v.setScaleX(1.14f);
+        v.setOnClickListener(view -> {
+            if (movingPkg == null) open(app.launch);
+        });
+        v.setOnLongClickListener(view -> {
+            if (movingPkg == null) showAppMenu(app);
+            return true;
+        });
+        return v;
+    }
+
+    // ---- long press: move and uninstall ----------------------------------------------------------
+
+    private void showAppMenu(App app) {
+        Dialog d = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER_HORIZONTAL);
+        panel.setPadding(u(30), u(26), u(30), u(26));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xF2161618);
+        bg.setCornerRadius(u(24));
+        bg.setStroke(Math.max(1, u(1)), 0x24FFFFFF);
+        panel.setBackground(bg);
+
+        TextView title = text(app.label, 18, Color.WHITE, bold);
+        title.setGravity(Gravity.CENTER);
+        panel.addView(title, new LinearLayout.LayoutParams(-2, -2));
+
+        List<TextView> items = new ArrayList<>();
+        items.add(menuItem("Move", () -> {
+            d.dismiss();
+            startMove(app);
+        }));
+        // Android doesn't let one app clear another's cache, so this opens the app's own info page in
+        // the TV settings, where "Clear cache" is one press away.
+        items.add(menuItem("Clear cache", () -> {
+            d.dismiss();
+            open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.pkg)));
+        }));
+        if (!app.system) {
+            items.add(menuItem("Uninstall", () -> {
+                d.dismiss();
+                open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + app.pkg)));
+            }));
+        }
+        items.add(menuItem("Cancel", d::dismiss));
+        for (TextView item : items) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(u(220), -2);
+            p.topMargin = u(12);
+            panel.addView(item, p);
+        }
+        if (app.system) {
+            TextView note = text("System app: it can't be uninstalled", 11, 0x99FFFFFF, regular);
+            note.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
+            np.topMargin = u(12);
+            panel.addView(note, np);
+        }
+
+        FrameLayout wrap = new FrameLayout(this);
+        wrap.addView(panel, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        d.setContentView(wrap);
+        d.show();
+        items.get(0).requestFocus();
+    }
+
+    private TextView menuItem(String label, Runnable action) {
+        TextView t = pill(label, action, false);
+        t.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return t;
+    }
+
+    private void startMove(App app) {
+        movingPkg = app.pkg;
+        buildAllApps(app.pkg);
+    }
+
+    private void moveBy(int delta) {
+        int i = -1;
+        for (int k = 0; k < apps.size(); k++) if (apps.get(k).pkg.equals(movingPkg)) i = k;
+        int j = i + delta;
+        if (i < 0 || j < 0 || j >= apps.size()) return;
+        Collections.swap(apps, i, j);
+        buildAllApps(movingPkg);
+    }
+
+    private void endMove() {
+        String pkg = movingPkg;
+        movingPkg = null;
+        saveOrder();
+        buildAllApps(pkg);
+    }
+
+    private void updateHint() {
+        App moving = movingPkg == null ? null : find(movingPkg);
+        allHint.setText(moving == null ? "Hold OK on an app to move or uninstall it"
+                : "Moving " + moving.label + ": use the arrows, then press OK to drop it");
+    }
+
+    // ---- glow: soft light behind the selected app, and a faint wash of its colour ---------------
 
     private void paintGlow() {
         int rgb = glowColor & 0x00FFFFFF;
         int alpha = glowColor >>> 24;
-        washDrawable.setColors(new int[]{((alpha * 0x70 / 255) << 24) | rgb, rgb});
-        auraDrawable.setColors(new int[]{((alpha * 0xB8 / 255) << 24) | rgb, rgb});
+        washDrawable.setColors(new int[]{((alpha * WASH_ALPHA / 255) << 24) | rgb, rgb});
+        aura.setColor(((alpha * AURA_ALPHA / 255) << 24) | rgb);
     }
 
     /** Fades the glow to a new colour (alpha 0 in the colour fades it out). */
@@ -338,14 +753,17 @@ public class MainActivity extends Activity {
         setGlow(glowColor & 0x00FFFFFF);
     }
 
-    /** Centres both glows on the tile, following it as it widens. */
-    private void moveGlow(View tile) {
+    /** Puts the light behind [tile], with the tile's shape, and centres the wash on it. */
+    private void moveGlow(View tile, int radiusU) {
         int[] loc = new int[2];
         tile.getLocationInWindow(loc);
-        float cx = (loc[0] + tile.getWidth() / 2f) / getResources().getDisplayMetrics().widthPixels;
-        float cy = (loc[1] + tile.getHeight() / 2f) / getResources().getDisplayMetrics().heightPixels;
-        washDrawable.setGradientCenter(cx, cy);
-        auraDrawable.setGradientCenter(cx, cy);
+        float w = tile.getWidth() * tile.getScaleX();
+        float h = tile.getHeight() * tile.getScaleY();
+        float grow = u(AURA_GROW);
+        aura.setShape(loc[0] - grow, loc[1] - grow, loc[0] + w + grow, loc[1] + h + grow, u(radiusU) + grow);
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = getResources().getDisplayMetrics().heightPixels;
+        washDrawable.setGradientCenter((loc[0] + w / 2f) / sw, (loc[1] + h / 2f) / sh);
     }
 
     /** The most colourful part of the artwork. Grey artwork gives a soft grey. */
@@ -375,18 +793,13 @@ public class MainActivity extends Activity {
         return Color.rgb((int) (r / total), (int) (g / total), (int) (bl / total));
     }
 
-    private ViewOutlineProvider rounded(int radiusU) {
-        return new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), u(radiusU));
-            }
-        };
-    }
-
     // ---- building blocks -----------------------------------------------------------------------
 
     private TextView pill(String label, Runnable action) {
+        return pill(label, action, true);
+    }
+
+    private TextView pill(String label, Runnable action, boolean fadesGlow) {
         TextView t = text(label, 14, Color.WHITE, bold);
         t.setGravity(Gravity.CENTER);
         t.setPadding(u(24), u(10), u(24), u(10));
@@ -400,7 +813,7 @@ public class MainActivity extends Activity {
         t.setTag(bg);
         t.setOnFocusChangeListener((v, focused) -> {
             stylePill(t, focused);
-            if (focused) fadeGlowOut();
+            if (focused && fadesGlow) fadeGlowOut();
             t.animate().scaleX(focused ? 1.05f : 1f).scaleY(focused ? 1.05f : 1f).setDuration(150).start();
         });
         t.setOnClickListener(v -> action.run());
@@ -425,13 +838,22 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void showWifiState() {
-        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        if (wifi == null || wifiPill == null) return;
-        int state = wifi.getWifiState();
-        boolean off = state == WifiManager.WIFI_STATE_DISABLED || state == WifiManager.WIFI_STATE_DISABLING;
-        wifiPill.setActivated(off);
-        stylePill(wifiPill, wifiPill.isFocused());
+    /** Liquid glass on selection: a bright sheen from the top left and a thin light rim. */
+    private GradientDrawable glass(int radiusU) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0x66FFFFFF, 0x14FFFFFF, 0x00FFFFFF});
+        g.setCornerRadius(u(radiusU));
+        g.setStroke(Math.max(2, u(2)), 0x99FFFFFF);
+        return g;
+    }
+
+    private static Drawable copyOf(Drawable d) {
+        return d.getConstantState() != null ? d.getConstantState().newDrawable().mutate() : d;
+    }
+
+    private static int darken(int color, float factor) {
+        return Color.rgb((int) (Color.red(color) * factor), (int) (Color.green(color) * factor),
+                (int) (Color.blue(color) * factor));
     }
 
     private TextClock clock(String f12, String f24, int sizeU, int color, Typeface face) {
@@ -453,11 +875,20 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    private ViewOutlineProvider rounded(int radiusU) {
+        return new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), u(radiusU));
+            }
+        };
+    }
+
     private void open(Intent intent) {
         try {
             startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception ignored) {
-            // No handler on this TV: stay on the home screen.
+            // No handler on this TV, or the app is gone: stay where we are.
         }
     }
 
