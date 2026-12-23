@@ -1,6 +1,7 @@
 package com.newtv.launcher;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
@@ -40,6 +41,7 @@ final class ClockView extends View {
     /** Dark ink for the off-white idle screen; the default is white ink for the dark home screen. */
     void setLight(boolean on) {
         light = on;
+        face = null;
         inkRgb = on ? 0x2A2622 : 0xFFFFFF;
         invalidate();
     }
@@ -150,27 +152,12 @@ final class ClockView extends View {
         float r = Math.min(getWidth(), getHeight()) / 2f - 2 * unit;
         Calendar now = Calendar.getInstance();
 
-        // Glass face.
-        paint.setShader(new RadialGradient(cx, cy - r * 0.35f, r * 1.25f, light ? 0xB3FFFFFF : 0x40FFFFFF, light ? 0x4DFFFFFF : 0x0DFFFFFF, Shader.TileMode.CLAMP));
-        paint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(cx, cy, r, paint);
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, 1.5f * unit));
-        paint.setColor(ink(light ? 0x40 : 0x66));
-        canvas.drawCircle(cx, cy, r, paint);
-
-        // Ticks.
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        for (int i = 0; i < 60; i++) {
-            boolean hour = i % 5 == 0;
-            double a = Math.toRadians(i * 6);
-            float from = r * (hour ? 0.84f : 0.9f), to = r * 0.95f;
-            paint.setStrokeWidth(hour ? 2.2f * unit : 1f * unit);
-            paint.setColor(hour ? ink(0xE6) : ink(0x55));
-            canvas.drawLine(cx + (float) Math.sin(a) * from, cy - (float) Math.cos(a) * from,
-                    cx + (float) Math.sin(a) * to, cy - (float) Math.cos(a) * to, paint);
+        // The face and ticks never change: draw them once into a picture and reuse it every frame.
+        if (face == null || face.getWidth() != getWidth() || face.getHeight() != getHeight()) {
+            face = Bitmap.createBitmap(getWidth(), getHeight(), Bitmap.Config.ARGB_8888);
+            drawFace(new Canvas(face), cx, cy, r);
         }
+        canvas.drawBitmap(face, 0, 0, null);
 
         // Hands (behind the words).
         float s = now.get(Calendar.SECOND) + now.get(Calendar.MILLISECOND) / 1000f;
@@ -182,7 +169,7 @@ final class ClockView extends View {
 
         // Words: day and date above the centre, weather below.
         paint.setStyle(Paint.Style.FILL);
-        if (!light) paint.setShadowLayer(3 * unit, 0, unit, 0xCC000000);
+        
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(sansMedium);
         paint.setLetterSpacing(0.04f);
@@ -215,6 +202,32 @@ final class ClockView extends View {
             canvas.drawText(c, cx, cy + r * 0.68f, paint);
         }
         paint.clearShadowLayer();
+    }
+
+    private Bitmap face;
+
+    private void drawFace(Canvas canvas, float cx, float cy, float r) {
+        paint.setShader(new RadialGradient(cx, cy - r * 0.35f, r * 1.25f, light ? 0xB3FFFFFF : 0x40FFFFFF, light ? 0x4DFFFFFF : 0x0DFFFFFF, Shader.TileMode.CLAMP));
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(cx, cy, r, paint);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, 1.5f * unit));
+        paint.setColor(ink(light ? 0x40 : 0x66));
+        canvas.drawCircle(cx, cy, r, paint);
+
+        // Ticks.
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i < 60; i++) {
+            boolean hour = i % 5 == 0;
+            double a = Math.toRadians(i * 6);
+            float from = r * (hour ? 0.84f : 0.9f), to = r * 0.95f;
+            paint.setStrokeWidth(hour ? 2.2f * unit : 1f * unit);
+            paint.setColor(hour ? ink(0xE6) : ink(0x55));
+            canvas.drawLine(cx + (float) Math.sin(a) * from, cy - (float) Math.cos(a) * from,
+                    cx + (float) Math.sin(a) * to, cy - (float) Math.cos(a) * to, paint);
+        }
+
     }
 
     private static final int Color_WHITE = 0xFFFFFFFF;

@@ -61,6 +61,7 @@ final class PhotoFrame extends FrameLayout {
     private final FrameLayout[] frames = new FrameLayout[ZONES];
     private final ImageView[] images = new ImageView[ZONES];
     private final android.animation.ValueAnimator[] lives = new android.animation.ValueAnimator[ZONES];
+    private final float[] lastColour = {-1f, -1f};
     private final TextView hint;
     private final float unit;
     private final String baseUrl;
@@ -220,6 +221,7 @@ final class PhotoFrame extends FrameLayout {
         images[zone].setImageBitmap(bitmap);
         frame.setAlpha(0f);
         frame.setVisibility(VISIBLE);
+        frame.setLayerType(LAYER_TYPE_HARDWARE, null);   // fades and drifts are then a cheap composite, not a redraw
 
         final ImageView image = images[zone];
         android.animation.ValueAnimator life = android.animation.ValueAnimator.ofFloat(0f, 1f);
@@ -229,6 +231,7 @@ final class PhotoFrame extends FrameLayout {
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
         life.setDuration(animScale > 0f ? Math.round(LIFE_MS / animScale) : LIFE_MS);
         life.setInterpolator(new LinearInterpolator());
+        lastColour[zone] = -1f;
         life.addUpdateListener(v -> {
             float p = (float) v.getAnimatedValue();
             // 1 s fade in, 9 s full bright colour, 3 s turning black and white, 2 s fade out.
@@ -238,9 +241,13 @@ final class PhotoFrame extends FrameLayout {
             else if (t < 10f) { alpha = 1f; colour = 1.3f; }
             else if (t < 13f) { float k = (t - 10f) / 3f; alpha = 1f - 0.3f * k; colour = 1.3f * (1f - k); }
             else { alpha = 0.7f * (1f - (t - 13f) / 2f); colour = 0f; }
-            android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
-            m.setSaturation(colour);
-            image.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+            // The colour only changes during the turn to black and white; redraw the picture only then.
+            if (Math.abs(colour - lastColour[zone]) > 0.015f) {
+                lastColour[zone] = colour;
+                android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
+                m.setSaturation(colour);
+                image.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
+            }
             frame.setAlpha(alpha);
             float scale = 1f + 0.06f * p;
             frame.setScaleX(scale);
@@ -248,7 +255,10 @@ final class PhotoFrame extends FrameLayout {
         });
         life.addListener(new android.animation.AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(android.animation.Animator a) {
-                if (lives[zone] == a) frame.setVisibility(INVISIBLE);
+                if (lives[zone] == a) {
+                    frame.setVisibility(INVISIBLE);
+                    frame.setLayerType(LAYER_TYPE_NONE, null);
+                }
             }
         });
         lives[zone] = life;
@@ -372,7 +382,7 @@ final class PhotoFrame extends FrameLayout {
     // Downsample so a large photo cannot exhaust the TV's memory.
     private static int sampleFor(BitmapFactory.Options options) {
         int sample = 1;
-        while (options.outWidth / sample > 1700 || options.outHeight / sample > 1700) sample *= 2;
+        while (options.outWidth / sample > 1280 || options.outHeight / sample > 1280) sample *= 2;
         return sample;
     }
 }
