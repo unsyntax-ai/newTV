@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fill in from Supabase: Project Settings -> API. Leave empty to use photos from the TV or a USB drive.
+         The anon key is public by design: the database rules in supabase/setup.sql let it read photos only. -->
+    <string name="supabase_url" translatable="false"></string>
+    <string name="supabase_anon_key" translatable="false"></string>
+</resources>

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- No internet, no accessibility, no notification access. Wi-Fi permissions are for the Wi-Fi button. -->
+    <!-- No accessibility, no notification access. Wi-Fi permissions are for the Wi-Fi button.
+         Internet is only used to download photos from your admin panel, over HTTPS (cleartext is blocked). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- Photo access is only for the photo frame on the home screen. -->
