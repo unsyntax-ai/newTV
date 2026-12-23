@@ -116,7 +116,7 @@ final class PicksPage extends FrameLayout {
         setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFF15151C, 0xFF050507}));
         LinearLayout page = new LinearLayout(context);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(u(56), u(28), u(56), 0);
+        page.setPadding(u(55), u(21), u(55), 0);
         page.setClipChildren(false);
         heading = label("Picks", 26, Color.WHITE, bold);
         page.addView(heading);

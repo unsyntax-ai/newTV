@@ -588,7 +588,8 @@ public class MainActivity extends Activity {
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("All apps", 26, Color.WHITE, bold);
+        TextView title = text("All apps", 34, Color.WHITE, bold);
+        title.setLetterSpacing(-0.02f);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         allHint = text("", 13, 0xB3FFFFFF, regular);
         head.addView(allHint);
@@ -601,7 +602,7 @@ public class MainActivity extends Activity {
         allScroll.setClipChildren(false);
         allScroll.setClipToPadding(false);
         allScroll.setVerticalScrollBarEnabled(false);
-        allScroll.setPadding(u(14), u(30), u(14), u(40));
+        allScroll.setPadding(u(13), u(34), u(13), u(34));
         allScroll.addView(allGrid);
         // The light behind the selection follows the grid as it scrolls.
         allScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {

@@ -35,6 +35,13 @@ final class ClockView extends View {
     private volatile String temperature = "";
     private volatile String condition = "";
     private final Typeface sansMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static volatile long busyUntil;
+
+    /** Called on every key press: ease the clock's redraws for a moment. */
+    static void noteInput() {
+        busyUntil = System.currentTimeMillis() + 1500;
+    }
+
     private int inkRgb = 0xFFFFFF;
     private boolean light;
 
@@ -53,7 +60,10 @@ final class ClockView extends View {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             invalidate();
-            postDelayed(this, 33);   // the hands sweep, no ticking
+            // The hands sweep; while someone is moving around the screen they step once a second, so the TV's
+            // limited graphics power goes to the navigation animations instead.
+            long now = System.currentTimeMillis();
+            postDelayed(this, now < busyUntil ? 1000 - now % 1000 : 33);
         }
     };
     private final Runnable weather = this::fetchWeather;
