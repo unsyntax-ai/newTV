@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The place the round clock shows the weather for. Only these coordinates are sent to
+         Open-Meteo (free, no account). Change them to move the weather to another place. -->
+    <string name="weather_place">Rajahmundry</string>
+    <string name="weather_lat">17.0005</string>
+    <string name="weather_lon">81.804</string>
+</resources>

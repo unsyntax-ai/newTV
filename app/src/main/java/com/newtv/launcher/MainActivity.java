@@ -208,11 +208,17 @@ public class MainActivity extends Activity {
         bp.bottomMargin = u(44 + 9);
         canvas.addView(buttons, bp);
 
-        // The photo wall: nine small frames, top right of the canvas.
+        // The photo lane (two frames that take turns) and, to its right, the round clock with the weather.
+        final int clockLane = 192, gap = 16;
         PhotoFrame wall = new PhotoFrame(this, unit, regular);
         FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(u(PhotoFrame.WALL_W), u(PhotoFrame.WALL_H), Gravity.TOP | Gravity.END);
         fp.topMargin = u(10);
+        fp.rightMargin = u(clockLane + gap);
         canvas.addView(wall, fp);
+        ClockView roundClock = new ClockView(this, unit, regular, bold);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(u(clockLane), u(clockLane), Gravity.TOP | Gravity.END);
+        cp.topMargin = u(10 + (PhotoFrame.WALL_H - clockLane) / 2);
+        canvas.addView(roundClock, cp);
 
         content = home;
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
@@ -371,37 +377,37 @@ public class MainActivity extends Activity {
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
 
-        greeting = text("", 11, 0x85FFFFFF, bold);
+        greeting = text("", 9, 0x85FFFFFF, bold);
         greeting.setLetterSpacing(0.24f);
         left.addView(greeting);
 
         LinearLayout clockRow = new LinearLayout(this);
         clockRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextClock clock = clock("h:mm", "h:mm", 54, Color.WHITE, regular);
+        TextClock clock = clock("h:mm", "h:mm", 30, Color.WHITE, regular);
         clock.setLetterSpacing(-0.035f);
         clock.setIncludeFontPadding(false);
         clockRow.addView(clock);
 
-        TextClock ampm = clock("a", "", 14, 0xB3FFFFFF, bold);
+        TextClock ampm = clock("a", "", 10, 0xB3FFFFFF, bold);
         ampm.setLetterSpacing(0.1f);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
-        ap.leftMargin = u(6);
-        ap.topMargin = u(20);
+        ap.leftMargin = u(5);
+        ap.topMargin = u(9);
         clockRow.addView(ampm, ap);
 
         View divider = new View(this);
         divider.setBackgroundColor(0x38FFFFFF);
-        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Math.max(1, u(1)), u(26));
-        dp.leftMargin = u(18);
-        dp.rightMargin = u(18);
-        dp.topMargin = u(10);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(Math.max(1, u(1)), u(16));
+        dp.leftMargin = u(12);
+        dp.rightMargin = u(12);
+        dp.topMargin = u(5);
         clockRow.addView(divider, dp);
 
-        TextClock date = clock("EEEE d MMMM", "EEEE d MMMM", 14, 0xA0FFFFFF, regular);
+        TextClock date = clock("EEEE d MMMM", "EEEE d MMMM", 10, 0xA0FFFFFF, regular);
         date.setAllCaps(true);
         date.setLetterSpacing(0.16f);
         LinearLayout.LayoutParams datep = new LinearLayout.LayoutParams(-2, -2);
-        datep.topMargin = u(10);
+        datep.topMargin = u(5);
         clockRow.addView(date, datep);
         left.addView(clockRow);
         bar.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));

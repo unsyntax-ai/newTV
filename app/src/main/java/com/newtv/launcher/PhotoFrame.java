@@ -46,13 +46,11 @@ import java.util.Set;
  * The TV only downloads: it never uploads anything.
  */
 final class PhotoFrame extends FrameLayout {
-    static final int WALL_W = 848;
+    static final int WALL_W = 640;   // the photo lane; the round clock sits in the lane to its right
     static final int WALL_H = 314;
-    private static final int ZONES = 3;
-    private static final int BOX_W = 250;   // largest frame, in layout units
+    private static final int ZONES = 2;   // two slots side by side: one photo in each, never overlapping
+    private static final int BOX_W = 296;   // largest frame, in layout units (a little under half the lane: frames grow 6% as they live)
     private static final int BOX_H = 290;
-    private static final int LANDSCAPE_W = 380;   // landscape photos may be wider
-    private static final int LANDSCAPE_H = 260;
     private static final long STEP_MS = 10_000;   // the next photo appears as the previous one starts turning black and white
     private static final long LIFE_MS = 15_000;   // 1 s fade in, 9 s full colour, 3 s to black and white, 2 s fade out
     private static final String LOCAL_PERMISSION = Build.VERSION.SDK_INT >= 33
@@ -190,18 +188,14 @@ final class PhotoFrame extends FrameLayout {
         Bitmap bitmap = bitmaps.get(turn % bitmaps.size());
         turn++;
 
-        // The frame takes the photo's own shape. Landscape photos get a bigger box than portrait ones.
+        // The frame takes the photo's own shape, as large as its slot allows, and sits in the middle of
+        // its slot (with a little drift up or down) so two frames can never touch.
         float ratio = bitmap.getWidth() / (float) bitmap.getHeight();
-        float w = ratio > 1.05f ? Math.min(LANDSCAPE_W, LANDSCAPE_H * ratio) : Math.min(BOX_W, BOX_H * ratio);
+        float w = Math.min(BOX_W, BOX_H * ratio);
         float h = w / ratio;
         float zoneW = WALL_W / (float) ZONES;
-        float x, y = random.nextFloat() * Math.max(0f, WALL_H - h);
-        if (w <= zoneW) {
-            x = zone * zoneW + random.nextFloat() * (zoneW - w);
-        } else {   // wider than its zone: centre on the zone with a little drift, and stay on the wall
-            float centre = zone * zoneW + zoneW / 2f + (random.nextFloat() - 0.5f) * 60f;
-            x = Math.max(0f, Math.min(WALL_W - w, centre - w / 2f));
-        }
+        float x = zone * zoneW + (zoneW - w) / 2f;
+        float y = random.nextFloat() * Math.max(0f, WALL_H - h);
 
         final FrameLayout frame = frames[zone];
         if (lives[zone] != null) lives[zone].cancel();
