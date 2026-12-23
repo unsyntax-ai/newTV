@@ -233,8 +233,8 @@ public class MainActivity extends Activity {
         showWifiState();
         if (allOpen) {
             buildAllApps(null);
-        } else if (firstTile != null) {
-            firstTile.requestFocus();   // YouTube is selected on arrival
+        } else if (firstTile != null && !picksOpen) {
+            firstTile.requestFocus();   // arriving home (Home key or back from an app): YouTube is selected
         }
     }
 
@@ -249,7 +249,11 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         // Home pressed while already home: back to the start.
         if (movingPkg != null) endMove();
-
+        // The Home key always lands on the first favourite (YouTube), whatever was open.
+        View home = firstTile != null ? firstTile : allAppsButton;
+        if (allOpen) closeAllApps(home);
+        if (picksOpen) closePicks(home);
+        if (!allOpen && !picksOpen) home.requestFocus();
     }
 
     @Override
@@ -564,6 +568,18 @@ public class MainActivity extends Activity {
         cascadeIn();
     }
 
+    private void closeAllApps() {
+        closeAllApps(allAppsButton);
+    }
+
+    /** Back goes home with the All apps button selected; the Home key passes the first favourite instead. */
+    private void closeAllApps(View focusAfter) {
+        if (!allOpen) return;
+        allOpen = false;
+        transition(allLayer, false);
+        content.post(focusAfter::requestFocus);
+    }
+
     /** Tiles rise into place one after another, each with a little spring. */
     private void cascadeIn() {
         int n = 0;
@@ -609,6 +625,17 @@ public class MainActivity extends Activity {
         picksOpen = true;
         fadeGlowOut();
         transition(picksLayer, true);
+    }
+
+    private void closePicks() {
+        closePicks(picksButton);
+    }
+
+    private void closePicks(View focusAfter) {
+        if (!picksOpen) return;
+        picksOpen = false;
+        transition(picksLayer, false);
+        content.post(focusAfter::requestFocus);
     }
 
 
