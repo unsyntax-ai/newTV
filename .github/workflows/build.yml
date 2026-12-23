@@ -21,9 +21,12 @@ jobs:
           gradle-version: "8.9"
       # Keep one signing key so new builds install over old ones.
       - uses: actions/cache@v4
+        id: keystore
         with:
-          path: ~/.android/debug.keystore
-          key: newtv-debug-keystore
+          path: ~/.android
+          key: newtv-android-home
+      - name: Show signing state
+        run: echo "::notice::keystore cache hit=${{ steps.keystore.outputs.cache-hit }}"
       - name: Build
         shell: bash
         run: |
@@ -31,6 +34,11 @@ jobs:
             grep -E -A4 "error:|^e: |Error:|What went wrong" build.log | head -40 | awk '{printf "%s%%0A", $0}' | sed 's/^/::error::/'
             exit 1
           }
+      - name: Show the key this build was signed with
+        run: |
+          fp=$($ANDROID_HOME/build-tools/*/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk 2>/dev/null | grep -m1 'SHA-256' || true)
+          echo "::notice::signed with $fp"
+          ls -la ~/.android | head -5 | while read l; do echo "::notice::$l"; done
       - run: cp app/build/outputs/apk/release/app-release.apk NewTV.apk
       - name: Publish APK as a release
         env:
