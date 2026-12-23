@@ -150,21 +150,10 @@ final class FrameSaver extends View {
         c.drawRect(mat, p);
         p.setShader(new LinearGradient(0, mat.top, 0, mat.bottom, 0x14FFFFFF, 0x14000000, Shader.TileMode.CLAMP));
         c.drawRect(mat, p);
-        // The mat's bevelled opening.
+        // The opening is the mat itself: the photo sits on it and gets its own bevel (see drawShot),
+        // so a portrait photo has wide cream sides, like a real print in a mat.
         float m = MAT * unit;
         window.set(mat.left + m, mat.top + m, mat.right - m, mat.bottom - m);
-        p.setShader(null);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1f, 2f * unit));
-        p.setColor(0x33000000);
-        c.drawRect(window.left - unit, window.top - unit, window.right + unit, window.bottom + unit, p);
-        p.setStrokeWidth(Math.max(1f, unit));
-        p.setColor(0xFFF7F3EA);
-        c.drawRect(window.left - 2 * unit, window.top - 2 * unit, window.right + 2 * unit, window.bottom + 2 * unit, p);
-        // The opening itself is dark until a photo shows.
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFF0B0A09);
-        c.drawRect(window, p);
     }
 
     // ---- the moving parts --------------------------------------------------------------------------
@@ -253,6 +242,12 @@ final class FrameSaver extends View {
         float scale = Math.min(window.width() / b.getWidth(), window.height() / b.getHeight()) * (1f + 0.03f * p);
         float w = b.getWidth() * scale, h = b.getHeight() * scale;
         RectF dst = new RectF(window.centerX() - w / 2f, window.centerY() - h / 2f, window.centerX() + w / 2f, window.centerY() + h / 2f);
+        // A thin bevel around the photo where the mat is cut, fading in and out with the photo.
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, 2f * unit));
+        paint.setColor(((int) (0x40 * Math.max(0f, Math.min(1f, alpha))) << 24));
+        canvas.drawRect(dst.left - unit, dst.top - unit, dst.right + unit, dst.bottom + unit, paint);
+        paint.setStyle(Paint.Style.FILL);
         canvas.drawBitmap(b, new Rect(0, 0, b.getWidth(), b.getHeight()), dst, photoPaint);
     }
 
