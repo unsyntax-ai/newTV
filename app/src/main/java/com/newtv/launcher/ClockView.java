@@ -33,6 +33,19 @@ final class ClockView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private volatile String temperature = "";
     private volatile String condition = "";
+    private int inkRgb = 0xFFFFFF;
+    private boolean light;
+
+    /** Dark ink for the off-white idle screen; the default is white ink for the dark home screen. */
+    void setLight(boolean on) {
+        light = on;
+        inkRgb = on ? 0x2A2622 : 0xFFFFFF;
+        invalidate();
+    }
+
+    private int ink(int alpha) {
+        return (alpha << 24) | inkRgb;
+    }
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -137,13 +150,13 @@ final class ClockView extends View {
         Calendar now = Calendar.getInstance();
 
         // Glass face.
-        paint.setShader(new RadialGradient(cx, cy - r * 0.35f, r * 1.25f, 0x40FFFFFF, 0x0DFFFFFF, Shader.TileMode.CLAMP));
+        paint.setShader(new RadialGradient(cx, cy - r * 0.35f, r * 1.25f, light ? 0xB3FFFFFF : 0x40FFFFFF, light ? 0x4DFFFFFF : 0x0DFFFFFF, Shader.TileMode.CLAMP));
         paint.setStyle(Paint.Style.FILL);
         canvas.drawCircle(cx, cy, r, paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, 1.5f * unit));
-        paint.setColor(0x66FFFFFF);
+        paint.setColor(ink(light ? 0x40 : 0x66));
         canvas.drawCircle(cx, cy, r, paint);
 
         // Ticks.
@@ -153,7 +166,7 @@ final class ClockView extends View {
             double a = Math.toRadians(i * 6);
             float from = r * (hour ? 0.84f : 0.9f), to = r * 0.95f;
             paint.setStrokeWidth(hour ? 2.2f * unit : 1f * unit);
-            paint.setColor(hour ? 0xE6FFFFFF : 0x55FFFFFF);
+            paint.setColor(hour ? ink(0xE6) : ink(0x55));
             canvas.drawLine(cx + (float) Math.sin(a) * from, cy - (float) Math.cos(a) * from,
                     cx + (float) Math.sin(a) * to, cy - (float) Math.cos(a) * to, paint);
         }
@@ -162,22 +175,22 @@ final class ClockView extends View {
         float h = now.get(Calendar.HOUR) + now.get(Calendar.MINUTE) / 60f;
         float m = now.get(Calendar.MINUTE) + now.get(Calendar.SECOND) / 60f;
         float s = now.get(Calendar.SECOND);
-        hand(canvas, cx, cy, h * 30f, r * 0.5f, 0f, 4.2f * unit, 0xFFFFFFFF);
-        hand(canvas, cx, cy, m * 6f, r * 0.78f, 0f, 3f * unit, 0xFFFFFFFF);
+        hand(canvas, cx, cy, h * 30f, r * 0.5f, 0f, 4.2f * unit, ink(0xFF));
+        hand(canvas, cx, cy, m * 6f, r * 0.78f, 0f, 3f * unit, ink(0xFF));
         hand(canvas, cx, cy, s * 6f, r * 0.82f, r * 0.16f, 1.4f * unit, 0xFFFF453A);
 
         // Words: day and date above the centre, weather below.
         paint.setStyle(Paint.Style.FILL);
-        paint.setShadowLayer(3 * unit, 0, unit, 0xCC000000);
+        if (!light) paint.setShadowLayer(3 * unit, 0, unit, 0xCC000000);
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTypeface(bold);
         paint.setLetterSpacing(0.18f);
-        paint.setColor(0xCCFFFFFF);
+        paint.setColor(ink(0xCC));
         paint.setTextSize(10.5f * unit);
         canvas.drawText(now.getDisplayName(Calendar.DAY_OF_WEEK, Calendar.LONG, Locale.ENGLISH).toUpperCase(Locale.ENGLISH),
                 cx, cy - r * 0.50f, paint);
         paint.setLetterSpacing(0.04f);
-        paint.setColor(Color_WHITE);
+        paint.setColor(ink(0xFF));
         paint.setTextSize(15f * unit);
         canvas.drawText(now.get(Calendar.DAY_OF_MONTH) + " "
                 + now.getDisplayName(Calendar.MONTH, Calendar.SHORT, Locale.ENGLISH).toUpperCase(Locale.ENGLISH),
@@ -187,16 +200,16 @@ final class ClockView extends View {
         String t = temperature, c = condition;
         if (t.isEmpty()) {
             paint.setTypeface(regular);
-            paint.setColor(0x99FFFFFF);
+            paint.setColor(ink(0x99));
             paint.setTextSize(10.5f * unit);
             canvas.drawText(place, cx, cy + r * 0.52f, paint);
         } else {
             paint.setTypeface(bold);
-            paint.setColor(Color_WHITE);
+            paint.setColor(ink(0xFF));
             paint.setTextSize(21f * unit);
             canvas.drawText(t, cx, cy + r * 0.50f, paint);
             paint.setTypeface(regular);
-            paint.setColor(0xCCFFFFFF);
+            paint.setColor(ink(0xCC));
             paint.setTextSize(10f * unit);
             canvas.drawText(c, cx, cy + r * 0.68f, paint);
         }

@@ -244,7 +244,7 @@ public class MainActivity extends Activity {
         root.addView(home, new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildAllAppsLayer(), new FrameLayout.LayoutParams(-1, -1));
         root.addView(buildPicksLayer(), new FrameLayout.LayoutParams(-1, -1));
-        saver = new FrameSaver(this, unit, () -> wall.photos());
+        saver = new FrameSaver(this, unit, regular, bold, () -> wall.photos());
         root.addView(saver, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
     }
@@ -309,9 +309,10 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        if (saver != null && saver.isRunning()) {   // any key wakes the home screen; that key does nothing else
+        if (saver != null && saver.isActive()) {   // any key wakes the home screen; that key does nothing else
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
-                endIdle();
+                saver.dismiss();   // fades out smoothly
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 resetIdle();
             }
             return true;
