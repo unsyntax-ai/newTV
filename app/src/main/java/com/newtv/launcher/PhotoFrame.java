@@ -223,13 +223,13 @@ final class PhotoFrame extends FrameLayout {
         life.setInterpolator(new LinearInterpolator());
         life.addUpdateListener(v -> {
             float p = (float) v.getAnimatedValue();
-            // Light up quickly, dim slowly, then fade away.
-            float alpha;
-            if (p < 0.2f) { float k = p / 0.2f; alpha = k * k * (3f - 2f * k); }   // eases in
-            else if (p < 0.5f) alpha = 1f - 0.3f * ((p - 0.2f) / 0.3f);
-            else alpha = 0.7f * (1f - (p - 0.5f) / 0.5f);
-            // Brightest and in colour as it appears, black and white once it has dimmed.
-            float colour = p < 0.2f ? 1f : Math.max(0f, 1f - (p - 0.2f) / 0.3f);
+            // Fade in, then stay bright and vivid for most of its life. Only near the end does it
+            // drain to black and white, quickly, and fade away.
+            float alpha, colour;
+            if (p < 0.12f) { float k = p / 0.12f; alpha = k * k * (3f - 2f * k); colour = 1.3f; }   // eases in
+            else if (p < 0.72f) { alpha = 1f - 0.08f * ((p - 0.12f) / 0.6f); colour = 1.3f; }       // vivid hold
+            else if (p < 0.84f) { float k = (p - 0.72f) / 0.12f; alpha = 0.92f - 0.3f * k; colour = 1.3f * (1f - k); }   // quick to B&W
+            else { alpha = 0.62f * (1f - (p - 0.84f) / 0.16f); colour = 0f; }                        // fade out
             android.graphics.ColorMatrix m = new android.graphics.ColorMatrix();
             m.setSaturation(colour);
             image.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));
