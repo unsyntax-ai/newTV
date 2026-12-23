@@ -134,8 +134,6 @@ public class MainActivity extends Activity {
         wifiPill = pill("Wi-Fi", this::toggleWifi);
         bar.addView(wifiPill);
         bar.addView(pill("Settings", () -> open(new Intent(Settings.ACTION_SETTINGS))));
-        // Exit: out to the normal Android TV menu (the TV's own settings, from where any app can be opened).
-        bar.addView(pill("Exit", () -> open(new Intent(Settings.ACTION_SETTINGS))));
         wifiPill.requestFocus();
         return bar;
     }

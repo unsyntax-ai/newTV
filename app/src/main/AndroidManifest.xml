@@ -10,7 +10,7 @@
         android:label="NewTV"
         android:icon="@drawable/banner"
         android:banner="@drawable/banner"
-        android:allowBackup="false"
+        android:allowBackup="false"        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
         <activity
             android:name=".MainActivity"
