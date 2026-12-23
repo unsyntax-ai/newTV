@@ -26,7 +26,27 @@ create table if not exists public.items (
   constraint items_path_or_url check (
     (kind = 'url' and url is not null) or (kind <> 'url' and path is not null))
 );
+-- owner = the invite id of the shared person who added it (null = the admin). Used for per-person limits.
+alter table public.items add column if not exists owner uuid;
+
+-- Profiles shown as the round icons at the top of Picks. The TV can read them; only the function writes.
+create table if not exists public.people (
+  id uuid primary key,
+  name text not null,
+  avatar text,
+  created_at timestamptz not null default now()
+);
+alter table public.people enable row level security;
+drop policy if exists "people are readable" on public.people;
+create policy "people are readable" on public.people for select using (true);
+grant select on public.people to anon, authenticated;
+grant all on public.people to service_role;
+insert into public.people (id, name) values ('00000000-0000-0000-0000-000000000001', 'Admin') on conflict do nothing;
+-- (Runs after the invites table exists, further down; see the end of this file.)
+-- Existing pictures and videos belong to the admin.
+update public.items set owner = '00000000-0000-0000-0000-000000000001' where owner is null and kind in ('pic','video');
 create index if not exists items_kind_created on public.items (kind, created_at);
+create index if not exists items_owner_kind on public.items (owner, kind, created_at);
 
 -- ---- private tables (no policies: only the edge function's service role can touch them) -------
 create table if not exists public.admin_secret (
@@ -118,3 +138,6 @@ drop policy if exists "photo files are readable" on storage.objects;
 drop policy if exists "admin uploads photo files" on storage.objects;
 drop policy if exists "admin deletes photo files" on storage.objects;
 update storage.buckets set public = false where id = 'photos';
+
+-- Give every existing invite a profile (people rows are created automatically for new invites).
+insert into public.people (id, name) select id, name from public.invites on conflict do nothing;

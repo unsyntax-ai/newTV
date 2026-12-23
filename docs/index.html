@@ -50,6 +50,8 @@ input:focus{border-color:rgba(255,255,255,.5)}
 /* app */
 header{display:flex;align-items:center;gap:12px;margin-bottom:22px;flex-wrap:wrap}
 header .grow{flex:1}
+.avatar{width:42px;height:42px;padding:0;border-radius:50%;background:rgba(255,255,255,.14) center/cover no-repeat;border:1px solid rgba(255,255,255,.3);color:#fff;font-weight:700;font-size:17px;cursor:pointer}
+.avatar:hover{border-color:#fff}
 .chip{padding:5px 14px;border-radius:999px;border:1px solid var(--line);font-size:13px;color:var(--muted)}
 nav{display:flex;gap:8px;margin-bottom:22px;flex-wrap:wrap}
 nav button.on{background:linear-gradient(135deg,#fff,#dfe3ee);color:#000;border-color:#fff}
@@ -91,7 +93,10 @@ nav button.on{background:linear-gradient(135deg,#fff,#dfe3ee);color:#000;border-
 
   <section id="app" class="hidden">
     <header>
-      <h1>NewTV</h1><span class="chip" id="who"></span><span class="grow"></span>
+      <h1>NewTV</h1>
+      <button id="avatarBtn" class="avatar" title="Change your profile picture" aria-label="Change your profile picture"></button>
+      <input type="file" id="fileAvatar" accept="image/jpeg,image/png,image/webp" class="hidden">
+      <span class="chip" id="who"></span><span class="grow"></span>
       <button id="lockBtn">Lock</button>
     </header>
     <nav id="tabs"></nav>
@@ -108,7 +113,7 @@ nav button.on{background:linear-gradient(135deg,#fff,#dfe3ee);color:#000;border-
     <!-- Picks: pictures, videos and links (admin and shared users) -->
     <section id="v-picks" class="glass panel hidden">
       <h2 id="picksTitle">Picks</h2>
-      <p class="sub">Pictures, videos and links that appear in Picks on the TV. When a section is full, the oldest is replaced.</p>
+      <p class="sub" id="picksSub">Pictures, videos and links that appear in Picks on the TV. Each person has 99 pictures and 99 videos; when full, their oldest is replaced.</p>
       <div class="bar" style="margin-top:16px">
         <button class="primary" id="addPic">Add pictures</button>
         <button class="primary" id="addVid">Add videos</button>
@@ -217,6 +222,7 @@ function enter(r, name) {
   role = r; who = name;
   show("#lock", false); show("#app", true);
   $("#who").textContent = r === "admin" ? "Admin" : "Shared: " + name;
+  paintAvatar(name);
   const names = r === "admin" ? [["canvas", "Canvas"], ["picks", "Picks"], ["people", "People"]] : [["picks", "Add to Picks"]];
   $("#tabs").innerHTML = "";
   for (const [id, label] of names) {
@@ -224,6 +230,10 @@ function enter(r, name) {
     b.addEventListener("click", () => go(id)); $("#tabs").append(b);
   }
   $("#picksTitle").textContent = r === "admin" ? "Picks" : "Add to Picks";
+  // Shared people add pictures and videos only: no links, and no filter chips for links.
+  show("#link", r === "admin"); show("#addLink", r === "admin");
+  if (r !== "admin") $("#picksSub").textContent = "Add pictures and videos to Picks on the TV. You see only what you added. You can have 99 pictures and 99 videos; when full, your oldest is replaced.";
+  if (r !== "admin" && filter === "url") filter = "all";
   go(names[0][0]);
 }
 
@@ -236,14 +246,15 @@ function go(id) {
 
 // ---- reading the list (public, read-only) ------------------------------------------------------
 async function load() {
-  const r = await fetch(cfg.url + "/rest/v1/items?select=id,kind,path,url,thumb,title,added_by,created_at&order=created_at.desc&limit=400",
-    { headers: { apikey: cfg.anonKey, Authorization: "Bearer " + cfg.anonKey } });
-  items = r.ok ? await r.json() : [];
+  // The server decides what each person may see: the admin sees everything, a shared person only their own.
+  try { items = (await api("list")).items; } catch { items = []; }
   if (tab === "canvas") renderCanvas(); else renderPicks();
 }
 const media = p => cfg.url + "/storage/v1/object/public/media/" + p;
 const thumbOf = it => (it.kind === "canvas" || it.kind === "pic") ? media(it.path) : it.thumb;
 const count = k => items.filter(i => i.kind === k).length;
+// Limits are per person: the admin's own pictures and videos are the ones with no owner.
+const mine = k => items.filter(i => i.kind === k && (role === "admin" ? !i.owner : true)).length;
 
 function tile(it, canDelete) {
   const t = document.createElement("div"); t.className = "tile";
@@ -272,9 +283,13 @@ function renderCanvas() {
 }
 
 function renderPicks() {
-  $("#stats").textContent = `Pictures ${count("pic")}/${LIM.pic}  ·  Videos ${count("video")}/${LIM.video}  ·  Links ${count("url")}/${LIM.url}`;
+  $("#stats").textContent = role === "admin"
+    ? `Your pictures ${mine("pic")}/${LIM.pic}  ·  Your videos ${mine("video")}/${LIM.video}  ·  Links ${count("url")}/${LIM.url}  ·  Everyone: ${count("pic")} pictures, ${count("video")} videos`
+    : `Your pictures ${mine("pic")}/${LIM.pic}  ·  Your videos ${mine("video")}/${LIM.video}`;
   const f = $("#filters"); f.innerHTML = "";
-  for (const [id, label] of [["all", "All"], ["pic", "Pictures"], ["video", "Videos"], ["url", "Links"]]) {
+  const chips = [["all", "All"], ["pic", "Pictures"], ["video", "Videos"]];
+  if (role === "admin") chips.push(["url", "Links"]);
+  for (const [id, label] of chips) {
     const b = document.createElement("button"); b.textContent = label; b.className = filter === id ? "on" : "";
     if (filter === id) b.style.cssText = "background:#fff;color:#000";
     b.addEventListener("click", () => { filter = id; renderPicks(); }); f.append(b);
@@ -290,6 +305,35 @@ async function remove(it) {
   try { await api("delete_item", { id: it.id }); } catch (e) { alert(errText(e)); }
   load();
 }
+
+// ---- profile picture ---------------------------------------------------------------------------
+let myId = null;
+async function paintAvatar(name) {
+  const b = $("#avatarBtn"); b.textContent = (name || "?").trim().charAt(0).toUpperCase(); b.style.backgroundImage = "";
+  try {
+    const me = await api("whoami"); myId = me.id;
+    const r = await fetch(cfg.url + "/rest/v1/people?select=avatar&id=eq." + encodeURIComponent(myId),
+      { headers: { apikey: cfg.anonKey, Authorization: "Bearer " + cfg.anonKey } });
+    const row = (await r.json())[0];
+    if (row && row.avatar && /^avatar\/[0-9a-f-]{36}\.jpg$/.test(row.avatar)) {
+      b.style.backgroundImage = `url("${cfg.url}/storage/v1/object/public/media/${row.avatar}")`; b.textContent = "";
+    }
+  } catch { /* the initial letter stays */ }
+}
+$("#avatarBtn").addEventListener("click", () => $("#fileAvatar").click());
+$("#fileAvatar").addEventListener("change", async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return say("#picksMsg", "Choose a JPG, PNG or WebP picture.", "err");
+  try {
+    const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+    const s = Math.min(bmp.width, bmp.height), c = document.createElement("canvas"); c.width = c.height = 256;   // centre square
+    c.getContext("2d").drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, 256, 256);
+    const blob = await new Promise(res => c.toBlob(res, "image/jpeg", 0.85));
+    const path = await upload("avatar", blob, "jpg", "image/jpeg");
+    await api("set_avatar", { path });
+    paintAvatar(who);
+  } catch (err) { say("#picksMsg", errText(err), "err"); }
+});
 
 // ---- adding ------------------------------------------------------------------------------------
 async function shrink(file, max = 1600) {

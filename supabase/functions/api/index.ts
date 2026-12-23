@@ -10,11 +10,11 @@ const db = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
 const BUCKET = "media";
 const MB = 1024 * 1024;
 const LIMIT: Record<string, number> = { canvas: 9, pic: 99, video: 99, url: 9 };
-const MAX_BYTES: Record<string, number> = { canvas: 8 * MB, pic: 8 * MB, video: 50 * MB, thumb: 2 * MB };
+const MAX_BYTES: Record<string, number> = { canvas: 8 * MB, pic: 8 * MB, video: 50 * MB, thumb: 2 * MB, avatar: 1 * MB };
 const EXT: Record<string, string[]> = {
-  canvas: ["jpg", "png", "webp"], pic: ["jpg", "png", "webp"], video: ["mp4", "webm"], thumb: ["jpg"],
+  canvas: ["jpg", "png", "webp"], pic: ["jpg", "png", "webp"], video: ["mp4", "webm"], thumb: ["jpg"], avatar: ["jpg"],
 };
-const SHARED_MAY_ADD = ["pic", "video", "url"];
+const SHARED_MAY_ADD = ["pic", "video"];   // shared people add pictures and videos, never links
 const PUBLIC_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/`;
 const YT_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"];
 
@@ -35,15 +35,25 @@ async function sha256(s: string) {
 const clean = (s: unknown, max: number) =>
   String(s ?? "").replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, max);
 
-type Who = { role: "admin" } | { role: "shared"; name: string };
+type Who = { role: "admin" } | { role: "shared"; name: string; id: string };
+
+// Every person has an id: a shared person's is their invite's id, the admin's is fixed.
+// Pictures and videos are counted per person. The canvas and links belong to the admin only.
+const ADMIN_ID = "00000000-0000-0000-0000-000000000001";
+// deno-lint-ignore no-explicit-any
+function scope(q: any, kind: string, owner: string) {
+  q = q.eq("kind", kind);
+  if (kind === "pic" || kind === "video") q = q.eq("owner", owner);
+  return q;
+}
 
 async function whoIs(token: unknown): Promise<Who | null> {
   if (typeof token !== "string" || token.length < 20 || token.length > 200) return null;
   const h = await sha256(token);
   const { data: s } = await db.from("sessions").select("expires_at").eq("token_hash", h).maybeSingle();
   if (s && new Date(s.expires_at) > new Date()) return { role: "admin" };
-  const { data: i } = await db.from("invites").select("name,revoked").eq("token_hash", h).maybeSingle();
-  if (i && !i.revoked) return { role: "shared", name: i.name };
+  const { data: i } = await db.from("invites").select("id,name,revoked").eq("token_hash", h).maybeSingle();
+  if (i && !i.revoked) return { role: "shared", name: i.name, id: i.id };
   return null;
 }
 
@@ -108,7 +118,7 @@ Deno.serve(async (req) => {
 
   switch (action) {
     case "whoami":
-      return reply({ role: who.role, name: who.role === "shared" ? who.name : "Admin" });
+      return reply({ role: who.role, name: who.role === "shared" ? who.name : "Admin", id: who.role === "shared" ? who.id : ADMIN_ID });
 
     case "logout": {
       if (who.role === "admin") await db.from("sessions").delete().eq("token_hash", await sha256(String(body.token)));
@@ -169,12 +179,13 @@ Deno.serve(async (req) => {
         }
       }
 
-      const { count } = await db.from("items").select("id", { count: "exact", head: true }).eq("kind", kind);
+      const owner = who.role === "shared" ? who.id : ADMIN_ID;
+      const { count } = await scope(db.from("items").select("id", { count: "exact", head: true }), kind, owner);
       let have = count ?? 0;
       if (kind === "canvas" && have >= LIMIT.canvas) return fail("canvas_full", 409);
-      // Full: the oldest goes, the new one takes its place.
+      // Full: this person's oldest goes, the new one takes its place.
       while (have >= LIMIT[kind]) {
-        const { data: old } = await db.from("items").select("id,path,thumb").eq("kind", kind)
+        const { data: old } = await scope(db.from("items").select("id,path,thumb"), kind, owner)
           .order("created_at", { ascending: true }).limit(1).maybeSingle();
         if (!old) break;
         await db.from("items").delete().eq("id", old.id);
@@ -183,10 +194,30 @@ Deno.serve(async (req) => {
       }
 
       const { data, error } = await db.from("items").insert({
-        kind, path, url, thumb, title, added_by: who.role === "admin" ? "Admin" : who.name,
+        kind, path, url, thumb, title, owner, added_by: who.role === "admin" ? "Admin" : who.name,
       }).select().single();
       if (error) return fail("server", 500);
       return reply({ item: data });
+    }
+
+    // The admin sees everything. A shared person sees only the pictures and videos they added.
+    case "list": {
+      let q = db.from("items").select("id,kind,path,url,thumb,title,added_by,owner,created_at")
+        .order("created_at", { ascending: false }).limit(500);
+      if (who.role === "shared") q = q.eq("owner", who.id).in("kind", ["pic", "video"]);
+      const { data } = await q;
+      return reply({ items: data ?? [] });
+    }
+
+    // Your own profile picture (the admin's, or the shared person's).
+    case "set_avatar": {
+      const path = String(body.path ?? "");
+      if (!/^avatar\/[0-9a-f-]{36}\.jpg$/.test(path) || !(await exists(path))) return fail("file_missing", 400);
+      const id = who.role === "shared" ? who.id : ADMIN_ID;
+      const { data: p } = await db.from("people").select("avatar").eq("id", id).maybeSingle();
+      await db.from("people").update({ avatar: path }).eq("id", id);
+      if (p?.avatar) await db.storage.from(BUCKET).remove([p.avatar]);
+      return reply({ ok: true });
     }
 
     case "delete_item": {
@@ -205,8 +236,9 @@ Deno.serve(async (req) => {
       const name = clean(body.name, 40);
       if (!name) return fail("bad_request", 400);
       const token = randomToken(24);
-      const { error } = await db.from("invites").insert({ name, token_hash: await sha256(token) });
-      if (error) return fail("server", 500);
+      const { data: inv, error } = await db.from("invites").insert({ name, token_hash: await sha256(token) }).select("id").single();
+      if (error || !inv) return fail("server", 500);
+      await db.from("people").insert({ id: inv.id, name });   // the profile the TV shows
       return reply({ token });   // shown once: only a hash is kept
     }
 
