@@ -2,6 +2,6 @@
 <resources>
     <!-- Fill in from Supabase: Project Settings -> API. Leave empty to use photos from the TV or a USB drive.
          The anon key is public by design: the database rules in supabase/setup.sql let it read photos only. -->
-    <string name="supabase_url" translatable="false"></string>
-    <string name="supabase_anon_key" translatable="false"></string>
+    <string name="supabase_url" translatable="false">https://ayjeiqkgoqzcsotvyzpd.supabase.co</string>
+    <string name="supabase_anon_key" translatable="false">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF5amVpcWtnb3F6Y3NvdHZ5enBkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwMDUwMzMsImV4cCI6MjExMzU4MTAzM30.G8KjNiQngX0XZlPceta2e4Blunsi_DL174B9Z9OyCWg</string>
 </resources>
